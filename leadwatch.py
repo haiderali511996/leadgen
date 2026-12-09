@@ -87,7 +87,7 @@ US_ST_RE = re.compile(r",\s?(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|
 FOREIGN_RE = re.compile(r"(£|€|₹|\+44|\+91|\+92|\+61|\+971|\b(uk|united kingdom|london|india|"
                         r"pakistan|australia|canada|toronto|dubai|uae|nigeria|germany|europe|"
                         r"philippines|bangladesh|singapore|ireland)\b)", re.I)
-PHONE_RE = re.compile(r"(?<![\d.])(?:\+?1[\s.-]?)?\(?([2-9]\d{2})\)?[\s.-]?([2-9]\d{2})[\s.-]?(\d{4})(?![\d.])")
+PHONE_RE = re.compile(r"(?<![\d.])(?:\+?1[\s.-]?)?\(?([2-9]\d{2})\)?[\s.-]?([2-9]\d{2})[\s.-]?(\d{4})(?!\d|\.\d)")
 
 
 def location(text):
