@@ -40,14 +40,31 @@
   #inbox { background:var(--card); border:1px solid var(--line); font:13px system-ui,sans-serif; }
   #inbox .m { display:grid; grid-template-columns:minmax(120px,220px) 1fr auto; gap:10px; padding:8px 10px; border-bottom:1px solid var(--line); cursor:pointer; }
   #inbox .m:hover { background:#f3efe4; } #inbox .m.unread { font-weight:700; }
-  #inbox .m span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #inbox .m span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  #inbox .m.active { background:#efe7d6; box-shadow:inset 3px 0 0 var(--accent); }
   #leads .l { background:var(--card); border:1px solid var(--line); padding:10px 12px; margin-bottom:8px; font:13px/1.5 system-ui,sans-serif; }
   #leads .l b.sc { display:inline-block; min-width:44px; padding:1px 6px; margin-right:8px; background:var(--ink); color:#fff; text-align:center; }
   #leads .l .meta { color:var(--muted); font-size:12px; margin:2px 0 6px; }
   #leads .l .txt { max-height:4.5em; overflow:hidden; }
   #leads .l button { padding:5px 10px; font-size:12px; }
-  #reader { display:none; background:var(--card); border:1px solid var(--line); padding:14px; margin-top:10px; font:13px/1.5 system-ui,sans-serif; }
-  #reader pre { white-space:pre-wrap; font:13px/1.5 system-ui,sans-serif; margin:10px 0; max-height:320px; overflow:auto; }
+  /* Email reader: a panel that slides in from the right over the page. */
+  #scrim { position:fixed; inset:0; background:rgba(28,27,25,.38); opacity:0; visibility:hidden; transition:opacity .28s ease, visibility 0s linear .28s; z-index:40; }
+  #reader { position:fixed; top:0; right:0; bottom:0; width:min(780px,100vw); display:flex; flex-direction:column; background:var(--card); border-left:1px solid var(--line); box-shadow:-18px 0 40px rgba(28,27,25,.16); font:13px/1.5 system-ui,sans-serif; transform:translateX(100%); opacity:0; visibility:hidden; transition:transform .32s cubic-bezier(.2,.8,.2,1), opacity .32s ease, visibility 0s linear .32s; z-index:41; }
+  body.reading { overflow:hidden; }
+  body.reading #scrim { opacity:1; visibility:visible; transition:opacity .28s ease; }
+  body.reading #reader { transform:none; opacity:1; visibility:visible; transition:transform .32s cubic-bezier(.2,.8,.2,1), opacity .32s ease; }
+  #reader header { display:flex; gap:12px; align-items:flex-start; padding:calc(14px + env(safe-area-inset-top)) 16px 12px; border-bottom:1px solid var(--line); }
+  #reader header .rh { flex:1; min-width:0; }
+  #rsub { display:block; font:600 17px/1.35 Georgia,"Times New Roman",serif; color:var(--ink); overflow-wrap:anywhere; }
+  #rfrom { color:var(--muted); margin-top:2px; overflow-wrap:anywhere; }
+  #rclose { flex:none; width:36px; height:36px; padding:0; font:400 24px/1 system-ui,sans-serif; background:transparent; color:var(--ink); border:1px solid var(--line); border-radius:50%; }
+  #rclose:hover { background:#f3efe4; }
+  #reader .rbar { display:flex; gap:8px; padding:10px 16px; border-bottom:1px solid var(--line); }
+  #reader .rbar button { padding:7px 12px; font-size:13px; }
+  #rframe { flex:1; width:100%; border:0; background:#fff; display:none; }
+  #rbody { flex:1; margin:0; padding:16px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.6 system-ui,sans-serif; display:none; }
+  #rstate { padding:16px; color:var(--muted); }
+  @media (prefers-reduced-motion: reduce) { #scrim, #reader, body.reading #scrim, body.reading #reader { transition:none; } }
   @media (max-width:640px) {
     main { padding:calc(16px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom)); }
     h1 { font-size:22px; }
@@ -110,7 +127,6 @@
     <h2>Inbox</h2>
     <div class="row" style="margin:0 0 10px"><button class="ghost" id="refresh">Refresh inbox</button></div>
     <div id="inbox"><div style="padding:12px;color:var(--muted)">Set up your email account below, then refresh.</div></div>
-    <div id="reader"><b id="rsub"></b><div id="rfrom" style="color:var(--muted)"></div><pre id="rbody"></pre><button id="reply">Reply to this</button></div>
 
     <h2>Lead watcher settings</h2>
     <div class="grid">
@@ -147,6 +163,17 @@
     <b>Before you send.</b> Use only numbers and emails the business itself has published (website, Google listing, the post itself). Send one personal message per prospect, not a bulk blast: WhatsApp restricts numbers that get reported as spam. If someone says no, do not message again.
   </div>
 </main>
+<div id="scrim"></div>
+<aside id="reader" role="dialog" aria-modal="true" aria-labelledby="rsub" aria-hidden="true">
+  <header>
+    <div class="rh"><b id="rsub"></b><div id="rfrom"></div></div>
+    <button id="rclose" type="button" aria-label="Close email" title="Close (Esc)">&times;</button>
+  </header>
+  <div class="rbar"><button id="reply" type="button">Reply to this</button></div>
+  <div id="rstate"></div>
+  <iframe id="rframe" title="Email content" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
+  <pre id="rbody"></pre>
+</aside>
 <script>
 const $ = id => document.getElementById(id);
 const T = {
@@ -216,14 +243,60 @@ function loadInbox(){
     d.messages.forEach(m => {
       const row = document.createElement('div'); row.className = 'm' + (m.unread ? ' unread' : '');
       [m.from, m.subject, m.date.replace(/ [+-]\d{4}.*$/, '')].forEach(t => { const sp = document.createElement('span'); sp.textContent = t; row.appendChild(sp); });
-      row.addEventListener('click', () => api('/api/message?uid=' + encodeURIComponent(m.uid)).then(msg => {
-        current = msg; $('rsub').textContent = msg.subject; $('rfrom').textContent = msg.from + ' · ' + msg.date;
-        $('rbody').textContent = msg.body; $('reader').style.display = 'block';
-      }).catch(e => alert(e.message)));
+      row.addEventListener('click', () => { row.classList.remove('unread'); openMessage(m, row); });
       $('inbox').appendChild(row);
     });
   }).catch(e => { $('inbox').innerHTML = ''; const d = document.createElement('div'); d.style.padding = '12px'; d.className = 'err'; d.textContent = 'Could not load inbox: ' + e.message; $('inbox').appendChild(d); });
 }
+// ---- Email reader panel ----
+// The email's own HTML goes into a sandboxed frame: no scripts, no forms, no
+// access to this page or its cookies. Only images, styles and fonts may load,
+// and links open in a new tab, so a newsletter looks the way it was designed.
+const FRAME_HEAD = '<!DOCTYPE html><meta charset="utf-8">' +
+  '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src https: http: data:; style-src \'unsafe-inline\' https:; font-src https: data:; form-action \'none\'">' +
+  '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+  '<base target="_blank">' +
+  '<style>html,body{margin:0}body{padding:16px;font:14px/1.5 system-ui,sans-serif;color:#1c1b19;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%}</style>';
+let openSeq = 0, lastFocus = null;
+function setReader(state){
+  $('rstate').textContent = state || ''; $('rstate').style.display = state ? '' : 'none';
+}
+function showReader(){
+  lastFocus = document.activeElement;
+  document.body.classList.add('reading'); $('reader').setAttribute('aria-hidden', 'false');
+  setTimeout(() => $('rclose').focus(), 30);
+}
+function closeReader(){
+  if (!document.body.classList.contains('reading')) return;
+  openSeq++; document.body.classList.remove('reading'); $('reader').setAttribute('aria-hidden', 'true');
+  document.querySelectorAll('#inbox .m.active').forEach(r => r.classList.remove('active'));
+  // Empty the frame once the slide-out has finished, so nothing keeps loading.
+  setTimeout(() => { if (!document.body.classList.contains('reading')) $('rframe').srcdoc = ''; }, 350);
+  if (lastFocus && lastFocus.focus) lastFocus.focus();
+}
+function openMessage(m, row){
+  const seq = ++openSeq; current = null; $('rstate').className = '';
+  document.querySelectorAll('#inbox .m.active').forEach(r => r.classList.remove('active'));
+  if (row) row.classList.add('active');
+  $('rsub').textContent = m.subject || '(no subject)'; $('rfrom').textContent = m.from || '';
+  $('rframe').style.display = 'none'; $('rframe').srcdoc = ''; $('rbody').style.display = 'none'; $('reply').disabled = true;
+  setReader('Loading…'); showReader();
+  api('/api/message?uid=' + encodeURIComponent(m.uid)).then(msg => {
+    if (seq !== openSeq) return;               // another email was opened, or the panel was closed
+    current = msg; $('reply').disabled = false;
+    $('rsub').textContent = msg.subject || '(no subject)'; $('rfrom').textContent = msg.from + ' · ' + msg.date;
+    setReader('');
+    if (msg.html) {
+      $('rframe').srcdoc = FRAME_HEAD + msg.html.replace(/^\s*<!doctype[^>]*>/i, '');
+      $('rframe').style.display = 'block';
+    } else {
+      $('rbody').textContent = msg.body || '(This email has no text.)'; $('rbody').style.display = 'block';
+    }
+  }).catch(e => { if (seq === openSeq) { setReader(''); $('rstate').className = 'err'; setReader('Could not open this email: ' + e.message); } });
+}
+$('rclose').addEventListener('click', closeReader);
+$('scrim').addEventListener('click', closeReader);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeReader(); });
 if (location.protocol.startsWith('http')) api('/api/status').then(st => {
   document.body.classList.add('live'); $('send').style.display = '';
   applyStatus(st); if (st.configured && st.IMAP_HOST) loadInbox();
@@ -298,6 +371,7 @@ if (location.protocol.startsWith('http')) api('/api/watcher').then(applyWatcher)
 if (location.protocol.startsWith('http')) { loadLeads(); setInterval(() => { loadLeads(); api('/api/watcher').then(showStatus).catch(() => {}); }, 60000); }
 $('reply').addEventListener('click', () => {
   if (!current) return;
+  const msg = current; closeReader(); current = msg;
   $('email').value = current.reply_to; $('subject').value = /^re:/i.test(current.subject) ? current.subject : 'Re: ' + current.subject;
   $('msg').value = ''; edited = true; check(); $('msg').focus(); window.scrollTo(0, 0);
 });

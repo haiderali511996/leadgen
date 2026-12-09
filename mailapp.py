@@ -14,6 +14,7 @@ Sends through your own SMTP account and reads your inbox over IMAP.
 Settings (including the password) are stored only in mail.env next to
 this file. Uses the Python standard library; nothing to install.
 """
+import base64
 import email
 import hmac
 import threading
@@ -283,6 +284,33 @@ def list_inbox(cfg, limit=25):
             pass
 
 
+def _inline_cid_images(msg, body):
+    """Swap cid: references for data: URIs so embedded pictures show.
+
+    The reader frame blocks everything but images, and it cannot fetch a
+    cid: URL, so pictures attached to the message itself would otherwise
+    be broken while remote ones load.
+    """
+    for part in msg.walk():
+        cid = (part.get("Content-ID") or "").strip().strip("<>")
+        if not cid or part.get_content_maintype() != "image":
+            continue
+        data = part.get_payload(decode=True) or b""
+        if not data or len(data) > 3_000_000:
+            continue
+        uri = "data:%s;base64,%s" % (part.get_content_type(), base64.b64encode(data).decode())
+        body = body.replace("cid:" + cid, uri)
+    return body
+
+
+def _part_text(part):
+    try:
+        return part.get_content() if part else ""
+    except Exception:
+        raw = part.get_payload(decode=True) or b""
+        return raw.decode(part.get_content_charset() or "utf-8", "replace")
+
+
 def read_message(cfg, uid):
     if not uid.isdigit():
         raise ValueError("Bad message id")
@@ -294,16 +322,22 @@ def read_message(cfg, uid):
         if raw is None:
             raise ValueError("Message not found")
         msg = email.message_from_bytes(raw, policy=email.policy.default)
-        part = msg.get_body(preferencelist=("plain", "html"))
-        text = part.get_content() if part else ""
-        if part and part.get_content_type() == "text/html":
-            text = re.sub(r"(?is)<(script|style).*?</\1>", "", text)
-            text = re.sub(r"(?i)<br\s*/?>|</p>|</div>", "\n", text)
-            text = html.unescape(re.sub(r"<[^>]+>", "", text))
+        html_body = _part_text(msg.get_body(preferencelist=("html",)))
+        text = _part_text(msg.get_body(preferencelist=("plain",)))
+        if html_body:
+            # Scripts never run in the reader (its frame is sandboxed); they
+            # are removed as well so nothing executable leaves this server.
+            html_body = re.sub(r"(?is)<script\b.*?</script\s*>", "", html_body)
+            html_body = _inline_cid_images(msg, html_body)[:4_000_000]
+            if not text.strip():
+                t = re.sub(r"(?is)<(script|style|head).*?</\1>", "", html_body)
+                t = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</tr>|</h\d>", "\n", t)
+                text = html.unescape(re.sub(r"<[^>]+>", "", t))
+                text = re.sub(r"\n\s*\n\s*\n+", "\n\n", text)
         return {"uid": uid, "from": str(msg.get("From", "")),
                 "reply_to": parseaddr(str(msg.get("Reply-To") or msg.get("From", "")))[1],
                 "subject": str(msg.get("Subject", "")), "date": str(msg.get("Date", "")),
-                "body": text.strip()[:20000]}
+                "body": text.strip()[:20000], "html": html_body}
     finally:
         try:
             m.logout()
