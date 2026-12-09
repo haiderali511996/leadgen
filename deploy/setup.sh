@@ -78,33 +78,58 @@ if command -v nginx >/dev/null; then
     CONF=/etc/nginx/conf.d/leadgen.conf
     LINK=
   fi
-  if [ ! -f "$CONF" ]; then
+  CERT=/etc/letsencrypt/live/$DOMAIN
+  PROXY="location / {
+        proxy_pass http://127.0.0.1:8765;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }"
+  nginx_apply() {  # test the new site; on failure remove it so other sites are unaffected
+    [ -z "$LINK" ] || ln -sf "$CONF" "$LINK"
+    if ! nginx -t 2>/dev/null; then
+      nginx -t || true
+      rm -f "$CONF" "$LINK"
+      echo "nginx rejected the configuration, so the $DOMAIN site was removed again. Nothing else was changed." >&2
+      exit 1
+    fi
+    systemctl reload nginx
+  }
+  if [ ! -f "$CERT/fullchain.pem" ]; then
+    # Plain HTTP site first, so the certificate can be issued for it.
     cat > "$CONF" <<NGINX
 server {
     listen 80;
     server_name $DOMAIN;
-    location / {
-        proxy_pass http://127.0.0.1:8765;
-        proxy_set_header Host \$host;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-    }
+    $PROXY
 }
 NGINX
-    [ -z "$LINK" ] || ln -sf "$CONF" "$LINK"
-    if ! nginx -t; then
-      rm -f "$CONF" "$LINK"
-      echo "nginx rejected the configuration, so the new site was removed again. Nothing else was changed." >&2
+    nginx_apply
+    command -v certbot >/dev/null || { apt-get update -y; apt-get install -y certbot python3-certbot-nginx; }
+    # "certonly": certbot only fetches the certificate; this script writes the nginx site itself.
+    if ! certbot certonly --nginx -d "$DOMAIN" --non-interactive --agree-tos \
+         --register-unsafely-without-email --keep-until-expiring; then
+      echo "Could not get an HTTPS certificate for $DOMAIN." >&2
+      echo "Check that its DNS A record points at this server and that ports 80 and 443 are open, then run the deploy again." >&2
       exit 1
     fi
-    systemctl reload nginx
   fi
-  command -v certbot >/dev/null || { apt-get update -y; apt-get install -y certbot python3-certbot-nginx; }
-  if ! certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos \
-       --register-unsafely-without-email --redirect; then
-    echo "Could not get an HTTPS certificate for $DOMAIN." >&2
-    echo "Check that its DNS A record points at this server and that ports 80 and 443 are open, then run the deploy again." >&2
-    exit 1
-  fi
+  cat > "$CONF" <<NGINX
+server {
+    listen 80;
+    server_name $DOMAIN;
+    return 301 https://\$host\$request_uri;
+}
+server {
+    listen 443 ssl;
+    server_name $DOMAIN;
+    ssl_certificate     $CERT/fullchain.pem;
+    ssl_certificate_key $CERT/privkey.pem;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    client_max_body_size 1m;
+    $PROXY
+}
+NGINX
+  nginx_apply
 elif command -v apache2 >/dev/null; then
   echo "This server runs Apache. The app is running on 127.0.0.1:8765, but this script does not edit Apache." >&2
   echo "Add a virtual host for $DOMAIN that proxies to http://127.0.0.1:8765 and has HTTPS." >&2
