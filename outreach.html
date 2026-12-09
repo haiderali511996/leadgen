@@ -38,8 +38,13 @@
   .ok { color:var(--wa); } .err { color:#a3331f; }
   #watchstatus { color:var(--muted); } #watchstatus.err { color:#a3331f; font-weight:600; }
   #inbox { background:var(--card); border:1px solid var(--line); font:13px system-ui,sans-serif; }
-  #inbox .m { display:grid; grid-template-columns:minmax(120px,220px) 1fr auto; gap:10px; padding:8px 10px; border-bottom:1px solid var(--line); cursor:pointer; }
+  #inbox .m { display:grid; grid-template-columns:22px minmax(120px,220px) 1fr auto; gap:10px; padding:8px 10px; border-bottom:1px solid var(--line); cursor:pointer; }
   #inbox .m:hover { background:#f3efe4; } #inbox .m.unread { font-weight:700; }
+  #inbox .m input { width:18px; height:18px; padding:0; margin:0; align-self:center; cursor:pointer; }
+  #inbox .m.open { background:#efe9d8; }
+  #compose { display:none; margin-bottom:10px; }
+  #compose textarea { min-height:160px; }
+  #mailres { font:13px system-ui,sans-serif; }
   #inbox .m span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #leads .l { background:var(--card); border:1px solid var(--line); padding:10px 12px; margin-bottom:8px; font:13px/1.5 system-ui,sans-serif; }
   #leads .l b.sc { display:inline-block; min-width:44px; padding:1px 6px; margin-right:8px; background:var(--ink); color:#fff; text-align:center; }
@@ -57,7 +62,9 @@
     #count { flex-basis:100%; text-align:right; }
     #leads .l .row > button, #leads .l .row > a { flex:1 1 30%; padding:11px 8px; font-size:13px; }
     #leads .l .row > button:first-child { flex-basis:100%; }
-    #inbox .m { grid-template-columns:1fr; gap:2px; padding:10px 12px; }
+    #inbox .m { grid-template-columns:28px 1fr; gap:2px 6px; padding:10px 12px; }
+    #inbox .m input { grid-row:1 / span 3; width:22px; height:22px; }
+    #inbox .m span { grid-column:2; }
     #inbox .m span:last-child { color:var(--muted); font-size:12px; }
     textarea { min-height:240px; }
   }
@@ -108,7 +115,18 @@
     <div id="leads"></div>
 
     <h2>Inbox</h2>
-    <div class="row" style="margin:0 0 10px"><button class="ghost" id="refresh">Refresh inbox</button></div>
+    <div class="row" style="margin:0 0 10px">
+      <button id="newmail">New email</button><button class="ghost" id="refresh">Refresh inbox</button>
+      <label style="flex-direction:row;align-items:center;gap:6px;font-size:13px;color:var(--ink)"><input type="checkbox" id="selall" style="width:18px;height:18px;padding:0"> Select all</label>
+      <button class="ghost" id="markread" disabled>Mark read</button><button class="ghost" id="markunread" disabled>Mark unread</button><button class="ghost" id="delmail" disabled>Delete</button>
+      <span id="mailres"></span>
+    </div>
+    <div id="compose" class="grid">
+      <label class="full">To <input id="c_to" type="email" placeholder="name@example.com" autocapitalize="none"></label>
+      <label class="full">Subject <input id="c_subject"></label>
+      <label class="full">Message <textarea id="c_body"></textarea></label>
+      <div class="row full" style="margin-top:0"><button id="c_send">Send</button><button class="ghost" id="c_cancel">Cancel</button><span id="c_res" style="font:13px system-ui,sans-serif"></span></div>
+    </div>
     <div id="inbox"><div style="padding:12px;color:var(--muted)">Set up your email account below, then refresh.</div></div>
     <div id="reader"><b id="rsub"></b><div id="rfrom" style="color:var(--muted)"></div><pre id="rbody"></pre><button id="reply">Reply to this</button></div>
 
@@ -208,17 +226,39 @@ function applyStatus(st){
   if (st.FROM_NAME && !$('me').value) { $('me').value = st.FROM_NAME; build(false); }
   check();
 }
+const picked = () => [...document.querySelectorAll('#inbox .m input:checked')].map(c => c.parentNode.dataset.uid);
+function selChanged(){
+  const n = picked().length, all = document.querySelectorAll('#inbox .m input').length;
+  ['markread','markunread','delmail'].forEach(id => $(id).disabled = !n);
+  $('delmail').textContent = n ? 'Delete (' + n + ')' : 'Delete';
+  $('selall').checked = n > 0 && n === all;
+}
+function mailAction(path, body, done){
+  ['markread','markunread','delmail'].forEach(id => $(id).disabled = true); show('mailres', 'Working…', true);
+  api(path, body).then(r => { show('mailres', done(r), true); loadInbox(); })
+    .catch(e => { show('mailres', 'Failed: ' + e.message, false); selChanged(); });
+}
+function openCompose(to, subject, body){
+  $('c_to').value = to || ''; $('c_subject').value = subject || ''; $('c_body').value = body || ''; $('c_res').textContent = '';
+  $('compose').style.display = 'grid'; $('compose').scrollIntoView({block:'center'}); (to ? $('c_body') : $('c_to')).focus();
+  if (to) $('c_body').setSelectionRange(0, 0);
+}
 function loadInbox(){
+  $('selall').checked = false; ['markread','markunread','delmail'].forEach(id => $(id).disabled = true); $('delmail').textContent = 'Delete';
   $('inbox').innerHTML = '<div style="padding:12px;color:var(--muted)">Loading…</div>';
   api('/api/inbox').then(d => {
     $('inbox').innerHTML = '';
     if (!d.messages.length) $('inbox').innerHTML = '<div style="padding:12px;color:var(--muted)">Inbox is empty.</div>';
     d.messages.forEach(m => {
-      const row = document.createElement('div'); row.className = 'm' + (m.unread ? ' unread' : '');
+      const row = document.createElement('div'); row.className = 'm' + (m.unread ? ' unread' : ''); row.dataset.uid = m.uid;
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.setAttribute('aria-label', 'Select message');
+      cb.addEventListener('click', e => e.stopPropagation()); cb.addEventListener('change', selChanged); row.appendChild(cb);
       [m.from, m.subject, m.date.replace(/ [+-]\d{4}.*$/, '')].forEach(t => { const sp = document.createElement('span'); sp.textContent = t; row.appendChild(sp); });
       row.addEventListener('click', () => api('/api/message?uid=' + encodeURIComponent(m.uid)).then(msg => {
         current = msg; $('rsub').textContent = msg.subject; $('rfrom').textContent = msg.from + ' · ' + msg.date;
         $('rbody').textContent = msg.body; $('reader').style.display = 'block';
+        document.querySelectorAll('#inbox .m.open').forEach(r => r.classList.remove('open'));
+        row.classList.remove('unread'); row.classList.add('open');
       }).catch(e => alert(e.message)));
       $('inbox').appendChild(row);
     });
@@ -298,8 +338,29 @@ if (location.protocol.startsWith('http')) api('/api/watcher').then(applyWatcher)
 if (location.protocol.startsWith('http')) { loadLeads(); setInterval(() => { loadLeads(); api('/api/watcher').then(showStatus).catch(() => {}); }, 60000); }
 $('reply').addEventListener('click', () => {
   if (!current) return;
-  $('email').value = current.reply_to; $('subject').value = /^re:/i.test(current.subject) ? current.subject : 'Re: ' + current.subject;
-  $('msg').value = ''; edited = true; check(); $('msg').focus(); window.scrollTo(0, 0);
+  const quoted = '\n\n\nOn ' + current.date + ', ' + current.from + ' wrote:\n' + current.body.split('\n').map(l => '> ' + l).join('\n');
+  openCompose(current.reply_to, /^re:/i.test(current.subject) ? current.subject : 'Re: ' + current.subject, quoted);
+});
+$('newmail').addEventListener('click', () => openCompose());
+$('c_cancel').addEventListener('click', () => { $('compose').style.display = 'none'; });
+$('c_send').addEventListener('click', () => {
+  if (!configured) return show('c_res', 'Set up your email account below first.', false);
+  const to = $('c_to').value.trim();
+  if (!to || !$('c_subject').value.trim() || !$('c_body').value.trim()) return show('c_res', 'Fill in To, Subject and Message.', false);
+  $('c_send').disabled = true; show('c_res', 'Sending…', true);
+  api('/api/send', {to, subject: $('c_subject').value, body: $('c_body').value, plain: true})
+    .then(r => { $('compose').style.display = 'none'; show('mailres', 'Sent to ' + r.to + (r.saved_to_sent ? ' (copy saved to Sent).' : '.'), true); })
+    .catch(e => show('c_res', 'Not sent: ' + e.message, false)).finally(() => { $('c_send').disabled = false; });
+});
+$('selall').addEventListener('change', () => { document.querySelectorAll('#inbox .m input').forEach(c => c.checked = $('selall').checked); selChanged(); });
+$('markread').addEventListener('click', () => mailAction('/api/mail/read', {uids: picked(), read: true}, r => r.count + ' marked read.'));
+$('markunread').addEventListener('click', () => mailAction('/api/mail/read', {uids: picked(), read: false}, r => r.count + ' marked unread.'));
+$('delmail').addEventListener('click', () => {
+  const uids = picked();
+  if (!confirm('Delete ' + uids.length + ' selected email' + (uids.length > 1 ? 's' : '') + ' from your inbox?')) return;
+  const openUid = current && uids.includes(current.uid);
+  mailAction('/api/mail/delete', {uids}, r => { if (openUid) { $('reader').style.display = 'none'; current = null; }
+    return r.count + ' deleted' + (r.trash ? ' (moved to ' + r.trash + ').' : ' permanently.'); });
 });
 </script>
 </body>

@@ -288,11 +288,15 @@ def read_message(cfg, uid):
         raise ValueError("Bad message id")
     m = imap_connect(cfg)
     try:
-        m.select("INBOX", readonly=True)
+        m.select("INBOX")
         _, parts = m.uid("fetch", uid, "(BODY.PEEK[])")
         raw = next((p[1] for p in parts if isinstance(p, tuple)), None)
         if raw is None:
             raise ValueError("Message not found")
+        try:
+            m.uid("store", uid, "+FLAGS.SILENT", "(\\Seen)")   # opening a message marks it read
+        except imaplib.IMAP4.error:
+            pass
         msg = email.message_from_bytes(raw, policy=email.policy.default)
         part = msg.get_body(preferencelist=("plain", "html"))
         text = part.get_content() if part else ""
@@ -304,6 +308,78 @@ def read_message(cfg, uid):
                 "reply_to": parseaddr(str(msg.get("Reply-To") or msg.get("From", "")))[1],
                 "subject": str(msg.get("Subject", "")), "date": str(msg.get("Date", "")),
                 "body": text.strip()[:20000]}
+    finally:
+        try:
+            m.logout()
+        except Exception:
+            pass
+
+
+def _uid_set(uids):
+    uids = [str(u) for u in (uids or [])]
+    if not uids or len(uids) > 200 or not all(u.isdigit() for u in uids):
+        raise ValueError("Select between 1 and 200 messages")
+    return ",".join(uids)
+
+
+def flag_messages(cfg, uids, read):
+    """Mark the selected inbox messages read or unread."""
+    ids = _uid_set(uids)
+    m = imap_connect(cfg)
+    try:
+        m.select("INBOX")
+        typ, _ = m.uid("store", ids, "+FLAGS.SILENT" if read else "-FLAGS.SILENT", "(\\Seen)")
+        if typ != "OK":
+            raise ValueError("The mail server refused the change")
+        return {"ok": True, "count": len(uids)}
+    finally:
+        try:
+            m.logout()
+        except Exception:
+            pass
+
+
+def _trash_folder(m):
+    """Name of the mailbox's Trash folder, or None if it has none."""
+    try:
+        _, rows = m.list()
+    except imaplib.IMAP4.error:
+        return None
+    named = None
+    for row in rows or []:
+        if not isinstance(row, bytes):
+            continue
+        mm = re.match(rb'\((.*?)\) (?:"[^"]*"|NIL) (.+)$', row.strip())
+        if not mm:
+            continue
+        name = mm.group(2).decode("utf-8", "replace").strip().strip('"')
+        if b"\\trash" in mm.group(1).lower():
+            return name
+        if re.sub(r"^inbox[./]", "", name.lower()) in ("trash", "deleted items", "deleted messages", "bin"):
+            named = named or name
+    return named
+
+
+def delete_messages(cfg, uids):
+    """Remove the selected messages from the inbox. They go to Trash when the mailbox has one."""
+    ids = _uid_set(uids)
+    m = imap_connect(cfg)
+    try:
+        m.select("INBOX")
+        trash, moved = _trash_folder(m), False
+        if trash:
+            typ, _ = m.uid("copy", ids, '"%s"' % trash.replace('"', ""))
+            moved = typ == "OK"
+            if not moved:
+                raise ValueError("Could not move the messages to %s, so nothing was deleted" % trash)
+        typ, _ = m.uid("store", ids, "+FLAGS.SILENT", "(\\Deleted)")
+        if typ != "OK":
+            raise ValueError("The mail server refused to delete")
+        if any(c.upper() == "UIDPLUS" for c in m.capabilities):
+            m.uid("expunge", ids)      # removes only the selected messages
+        else:
+            m.expunge()
+        return {"ok": True, "count": len(uids), "trash": trash if moved else ""}
     finally:
         try:
             m.logout()
@@ -537,7 +613,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not public_cfg(cfg)["configured"]:
                     return self._json(400, {"error": "Email account is not set up yet"})
                 self._json(200, send_mail(cfg, body.get("to", ""), body.get("subject", ""),
-                                          body.get("body", "")))
+                                          body.get("body", ""), allow_braces=bool(body.get("plain"))))
+            elif self.path == "/api/mail/read":
+                self._json(200, flag_messages(load_cfg(), body.get("uids"), bool(body.get("read", True))))
+            elif self.path == "/api/mail/delete":
+                self._json(200, delete_messages(load_cfg(), body.get("uids")))
             else:
                 self._json(404, {"error": "Not found"})
         except Exception as e:
