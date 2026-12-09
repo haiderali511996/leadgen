@@ -21,9 +21,11 @@ jobs:
       - name: Copy the app to the server and install it
         env:
           SSH_KEY: ${{ secrets.AWS_SSH_KEY }}
-          HOST: ${{ secrets.AWS_HOST }}
-          SSH_USER: ${{ secrets.AWS_USER }}
-          APP_DOMAIN: ${{ secrets.APP_DOMAIN }}
+          # Only AWS_SSH_KEY has to be added as a repository secret.
+          # The other three can be overridden with secrets of these names.
+          HOST: ${{ secrets.AWS_HOST || '18.221.35.234' }}
+          SSH_USER: ${{ secrets.AWS_USER || 'ubuntu' }}
+          APP_DOMAIN: ${{ secrets.APP_DOMAIN || 'leadgen.unctech.co' }}
         run: |
           set -euo pipefail
           for v in SSH_KEY HOST SSH_USER APP_DOMAIN; do
