@@ -336,6 +336,7 @@ Open `tracker.html`, add one row per channel per week.
 
 | Metric | How it is calculated | Rough target for cold outreach |
 |---|---|---|
+| Leads found | Count of prospects added to your list | 50 a week |
 | Messages sent | Count of first messages | 50 a week |
 | Reply rate | Replies ÷ messages sent | 8–15% |
 | Booked-call rate | Calls booked ÷ replies | 20–30% |

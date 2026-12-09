@@ -47,6 +47,7 @@
         <option>X / Twitter</option><option>Reddit</option><option>Google Maps</option><option>Other</option>
       </select>
     </label>
+    <label>Leads found <input type="number" name="leads" min="0" value="0" required></label>
     <label>Messages sent <input type="number" name="sent" min="0" value="0" required></label>
     <label>Replies <input type="number" name="replies" min="0" value="0" required></label>
     <label>Calls booked <input type="number" name="calls" min="0" value="0" required></label>
@@ -75,7 +76,7 @@
 </main>
 <script>
 const KEY = 'leadgen-tracker-v1';
-const COLS = ['week','channel','sent','replies','calls','deals','revenue','cost','hours'];
+const COLS = ['week','channel','leads','sent','replies','calls','deals','revenue','cost','hours'];
 const NUM = COLS.slice(2);
 let mem = [];
 function load(){ try { return JSON.parse(localStorage.getItem(KEY)) || mem; } catch(e){ return mem; } }
@@ -97,7 +98,7 @@ function verdict(t){
 function render(){
   const data = load(), rate = +document.getElementById('rate').value || 0, T = sum(data);
   document.getElementById('tiles').innerHTML = [
-    [T.sent,'Messages sent'],[pct(T.replies,T.sent),'Reply rate'],[T.calls,'Calls booked'],
+    [T.leads,'Leads found'],[T.sent,'Messages sent'],[pct(T.replies,T.sent),'Reply rate'],[T.calls,'Calls booked'],
     [pct(T.calls,T.replies),'Reply → call'],[T.deals,'Deals won'],[money(cpl(T,rate)),'Cost per lead'],
     [money(T.revenue),'Revenue'],[T.hours ? money(T.revenue/T.hours) : '–','Revenue per hour']
   ].map(([v,l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('');
@@ -106,8 +107,8 @@ function render(){
   data.forEach(r => (groups[r.channel] = groups[r.channel] || []).push(r));
   const stats = Object.entries(groups).map(([c,rows]) => ({c, t:sum(rows)}));
   document.getElementById('byc').innerHTML = stats.length ?
-    '<tr><th>Channel</th><th>Verdict</th><th>Sent</th><th>Reply rate</th><th>Calls</th><th>Calls / hour</th><th>Deals</th><th>Cost per lead</th><th>Revenue / hour</th></tr>' +
-    stats.map(({c,t}) => { const [cls,txt] = verdict(t); return `<tr><td>${esc(c)}</td><td class="verdict ${cls}">${txt}</td><td>${t.sent}</td><td>${pct(t.replies,t.sent)}</td><td>${t.calls}</td><td>${t.hours?(t.calls/t.hours).toFixed(2):'–'}</td><td>${t.deals}</td><td>${money(cpl(t,rate))}</td><td>${t.hours?money(t.revenue/t.hours):'–'}</td></tr>`; }).join('')
+    '<tr><th>Channel</th><th>Verdict</th><th>Leads</th><th>Sent</th><th>Reply rate</th><th>Calls</th><th>Calls / hour</th><th>Deals</th><th>Cost per lead</th><th>Revenue / hour</th></tr>' +
+    stats.map(({c,t}) => { const [cls,txt] = verdict(t); return `<tr><td>${esc(c)}</td><td class="verdict ${cls}">${txt}</td><td>${t.leads}</td><td>${t.sent}</td><td>${pct(t.replies,t.sent)}</td><td>${t.calls}</td><td>${t.hours?(t.calls/t.hours).toFixed(2):'–'}</td><td>${t.deals}</td><td>${money(cpl(t,rate))}</td><td>${t.hours?money(t.revenue/t.hours):'–'}</td></tr>`; }).join('')
     : '<tr><td class="empty">No rows yet. Add your first week above.</td></tr>';
 
   const ok = stats.filter(s => s.t.sent >= 50 && s.t.hours > 0);
@@ -122,7 +123,7 @@ function render(){
 
   const sorted = data.map((r,i) => ({r,i})).sort((a,b) => b.r.week.localeCompare(a.r.week));
   document.getElementById('rows').innerHTML = sorted.length ?
-    '<tr><th>Week</th><th>Channel</th><th>Sent</th><th>Replies</th><th>Calls</th><th>Deals</th><th>Revenue</th><th>Spent</th><th>Hours</th><th></th></tr>' +
+    '<tr><th>Week</th><th>Channel</th><th>Leads</th><th>Sent</th><th>Replies</th><th>Calls</th><th>Deals</th><th>Revenue</th><th>Spent</th><th>Hours</th><th></th></tr>' +
     sorted.map(({r,i}) => `<tr><td>${esc(r.week)}</td><td>${esc(r.channel)}</td>${NUM.map(k=>`<td>${+r[k]||0}</td>`).join('')}<td><button class="del" data-i="${i}" title="Delete row">×</button></td></tr>`).join('')
     : '<tr><td class="empty">Nothing logged yet.</td></tr>';
 }
