@@ -38,7 +38,14 @@
   .ok { color:var(--wa); } .err { color:#a3331f; }
   #watchstatus { color:var(--muted); } #watchstatus.err { color:#a3331f; font-weight:600; }
   #inbox { background:var(--card); border:1px solid var(--line); font:13px system-ui,sans-serif; }
-  #inbox .m { display:grid; grid-template-columns:minmax(120px,220px) 1fr auto; gap:10px; padding:8px 10px; border-bottom:1px solid var(--line); cursor:pointer; }
+  #inbox .m { display:grid; grid-template-columns:22px minmax(120px,220px) 1fr auto; gap:10px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); cursor:pointer; }
+  #inbox .m input, #inboxbar input { width:16px; height:16px; margin:0; padding:0; cursor:pointer; accent-color:var(--ink); }
+  #inbox .m.checked { background:#f1ead9; }
+  #inboxbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0 0 10px; font:13px system-ui,sans-serif; }
+  #inboxbar label.all { flex-direction:row; align-items:center; gap:6px; padding:0 4px; color:var(--ink); font-size:13px; cursor:pointer; }
+  #inboxbar #selcount { color:var(--muted); }
+  button.danger { background:#a3331f; border-color:#a3331f; }
+  #inboxres { font:13px system-ui,sans-serif; margin:-4px 0 10px; min-height:1.2em; }
   #inbox .m:hover { background:#f3efe4; } #inbox .m.unread { font-weight:700; }
   #inbox .m span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
   #inbox .m.active { background:#efe7d6; box-shadow:inset 3px 0 0 var(--accent); }
@@ -64,6 +71,12 @@
   #rframe { flex:1; width:100%; border:0; background:#fff; display:none; }
   #rbody { flex:1; margin:0; padding:16px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.6 system-ui,sans-serif; display:none; }
   #rstate { padding:16px; color:var(--muted); }
+  #compose { flex:1; overflow:auto; padding:16px; display:none; flex-direction:column; gap:10px; }
+  #reader.composing #compose { display:flex; }
+  #reader.composing #readbar, #reader.composing #rframe, #reader.composing #rbody, #reader.composing #rstate { display:none !important; }
+  #compose textarea { flex:1; min-height:220px; }
+  #compose .row { margin-top:0; }
+  #cres { font:13px system-ui,sans-serif; white-space:pre-line; }
   @media (prefers-reduced-motion: reduce) { #scrim, #reader, body.reading #scrim, body.reading #reader { transition:none; } }
   @media (max-width:640px) {
     main { padding:calc(16px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom)); }
@@ -74,7 +87,8 @@
     #count { flex-basis:100%; text-align:right; }
     #leads .l .row > button, #leads .l .row > a { flex:1 1 30%; padding:11px 8px; font-size:13px; }
     #leads .l .row > button:first-child { flex-basis:100%; }
-    #inbox .m { grid-template-columns:1fr; gap:2px; padding:10px 12px; }
+    #inbox .m { grid-template-columns:22px 1fr; column-gap:10px; row-gap:2px; padding:10px 12px; }
+    #inbox .m input { grid-row:span 3; align-self:start; margin-top:3px; }
     #inbox .m span:last-child { color:var(--muted); font-size:12px; }
     textarea { min-height:240px; }
   }
@@ -125,7 +139,14 @@
     <div id="leads"></div>
 
     <h2>Inbox</h2>
-    <div class="row" style="margin:0 0 10px"><button class="ghost" id="refresh">Refresh inbox</button></div>
+    <div id="inboxbar">
+      <label class="all"><input type="checkbox" id="selall" aria-label="Select all emails"> All</label>
+      <button class="ghost" id="refresh">Refresh inbox</button>
+      <button id="newmail">New email</button>
+      <button class="danger" id="delsel" disabled>Delete selected</button>
+      <span id="selcount"></span>
+    </div>
+    <div id="inboxres"></div>
     <div id="inbox"><div style="padding:12px;color:var(--muted)">Set up your email account below, then refresh.</div></div>
 
     <h2>Lead watcher settings</h2>
@@ -169,10 +190,21 @@
     <div class="rh"><b id="rsub"></b><div id="rfrom"></div></div>
     <button id="rclose" type="button" aria-label="Close email" title="Close (Esc)">&times;</button>
   </header>
-  <div class="rbar"><button id="reply" type="button">Reply to this</button></div>
+  <div class="rbar" id="readbar"><button id="reply" type="button">Reply</button><button class="ghost" id="rdelete" type="button">Delete</button></div>
   <div id="rstate"></div>
   <iframe id="rframe" title="Email content" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
   <pre id="rbody"></pre>
+  <form id="compose" autocomplete="off">
+    <label>To <input id="c_to" type="email" required placeholder="name@example.com"></label>
+    <label>Subject <input id="c_subject" required></label>
+    <label style="flex:1">Message <textarea id="c_body" required></textarea></label>
+    <div class="row">
+      <button type="submit" id="c_send">Send</button>
+      <button type="button" class="ghost" id="c_back">Back to email</button>
+      <button type="button" class="ghost" id="c_cancel">Discard</button>
+    </div>
+    <div id="cres"></div>
+  </form>
 </aside>
 <script>
 const $ = id => document.getElementById(id);
@@ -238,16 +270,45 @@ function applyStatus(st){
 function loadInbox(){
   $('inbox').innerHTML = '<div style="padding:12px;color:var(--muted)">Loading…</div>';
   api('/api/inbox').then(d => {
-    $('inbox').innerHTML = '';
+    $('inbox').innerHTML = ''; $('selall').checked = false;
     if (!d.messages.length) $('inbox').innerHTML = '<div style="padding:12px;color:var(--muted)">Inbox is empty.</div>';
     d.messages.forEach(m => {
-      const row = document.createElement('div'); row.className = 'm' + (m.unread ? ' unread' : '');
+      const row = document.createElement('div'); row.className = 'm' + (m.unread ? ' unread' : ''); row.dataset.uid = m.uid;
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.setAttribute('aria-label', 'Select email from ' + m.from);
+      cb.addEventListener('click', e => e.stopPropagation());
+      cb.addEventListener('change', () => { row.classList.toggle('checked', cb.checked); updateSelection(); });
+      row.appendChild(cb);
       [m.from, m.subject, m.date.replace(/ [+-]\d{4}.*$/, '')].forEach(t => { const sp = document.createElement('span'); sp.textContent = t; row.appendChild(sp); });
       row.addEventListener('click', () => { row.classList.remove('unread'); openMessage(m, row); });
       $('inbox').appendChild(row);
     });
-  }).catch(e => { $('inbox').innerHTML = ''; const d = document.createElement('div'); d.style.padding = '12px'; d.className = 'err'; d.textContent = 'Could not load inbox: ' + e.message; $('inbox').appendChild(d); });
+    updateSelection();
+  }).catch(e => { $('inbox').innerHTML = ''; const d = document.createElement('div'); d.style.padding = '12px'; d.className = 'err'; d.textContent = 'Could not load inbox: ' + e.message; $('inbox').appendChild(d); updateSelection(); });
 }
+// ---- Selecting and deleting ----
+const rowBoxes = () => [...document.querySelectorAll('#inbox .m input[type=checkbox]')];
+function selectedUids(){ return rowBoxes().filter(b => b.checked).map(b => b.closest('.m').dataset.uid); }
+function updateSelection(){
+  const all = rowBoxes(), n = selectedUids().length;
+  $('delsel').disabled = !n; $('selcount').textContent = n ? n + ' selected' : '';
+  $('selall').checked = !!all.length && n === all.length; $('selall').indeterminate = n > 0 && n < all.length;
+}
+$('selall').addEventListener('change', () => {
+  rowBoxes().forEach(b => { b.checked = $('selall').checked; b.closest('.m').classList.toggle('checked', b.checked); });
+  updateSelection();
+});
+function deleteUids(uids){
+  if (!uids.length) return Promise.resolve();
+  if (!confirm('Delete ' + (uids.length === 1 ? 'this email' : uids.length + ' emails') + ' from your inbox?')) return Promise.resolve();
+  $('delsel').disabled = true; show('inboxres', 'Deleting…', true);
+  return api('/api/delete', {uids}).then(r => {
+    uids.forEach(u => { const row = document.querySelector('#inbox .m[data-uid="' + u + '"]'); if (row) row.remove(); });
+    if (current && uids.includes(current.uid)) closeReader();
+    if (!document.querySelector('#inbox .m')) $('inbox').innerHTML = '<div style="padding:12px;color:var(--muted)">Inbox is empty.</div>';
+    show('inboxres', (r.deleted === 1 ? '1 email' : r.deleted + ' emails') + (r.trash ? ' moved to ' + r.trash + '.' : ' deleted.'), true);
+  }).catch(e => show('inboxres', 'Not deleted: ' + e.message, false)).finally(updateSelection);
+}
+$('delsel').addEventListener('click', () => deleteUids(selectedUids()));
 // ---- Email reader panel ----
 // The email's own HTML goes into a sandboxed frame: no scripts, no forms, no
 // access to this page or its cookies. Only images, styles and fonts may load,
@@ -269,13 +330,14 @@ function showReader(){
 function closeReader(){
   if (!document.body.classList.contains('reading')) return;
   openSeq++; document.body.classList.remove('reading'); $('reader').setAttribute('aria-hidden', 'true');
+  setTimeout(() => { if (!document.body.classList.contains('reading')) $('reader').classList.remove('composing'); }, 350);
   document.querySelectorAll('#inbox .m.active').forEach(r => r.classList.remove('active'));
   // Empty the frame once the slide-out has finished, so nothing keeps loading.
   setTimeout(() => { if (!document.body.classList.contains('reading')) $('rframe').srcdoc = ''; }, 350);
   if (lastFocus && lastFocus.focus) lastFocus.focus();
 }
 function openMessage(m, row){
-  const seq = ++openSeq; current = null; $('rstate').className = '';
+  const seq = ++openSeq; current = null; $('rstate').className = ''; $('reader').classList.remove('composing');
   document.querySelectorAll('#inbox .m.active').forEach(r => r.classList.remove('active'));
   if (row) row.classList.add('active');
   $('rsub').textContent = m.subject || '(no subject)'; $('rfrom').textContent = m.from || '';
@@ -369,11 +431,49 @@ $('savewatch').addEventListener('click', () => {
 });
 if (location.protocol.startsWith('http')) api('/api/watcher').then(applyWatcher).catch(() => {});
 if (location.protocol.startsWith('http')) { loadLeads(); setInterval(() => { loadLeads(); api('/api/watcher').then(showStatus).catch(() => {}); }, 60000); }
-$('reply').addEventListener('click', () => {
-  if (!current) return;
-  const msg = current; closeReader(); current = msg;
-  $('email').value = current.reply_to; $('subject').value = /^re:/i.test(current.subject) ? current.subject : 'Re: ' + current.subject;
-  $('msg').value = ''; edited = true; check(); $('msg').focus(); window.scrollTo(0, 0);
+// ---- Writing an email from the panel ----
+let replyTo = null;   // the email being answered, or null for a new one
+function openCompose(msg){
+  replyTo = msg || null;
+  $('cres').textContent = ''; $('c_send').disabled = false;
+  $('c_back').style.display = replyTo ? '' : 'none';
+  if (replyTo) {
+    $('c_to').value = replyTo.reply_to || '';
+    $('c_subject').value = /^re:/i.test(replyTo.subject) ? replyTo.subject : 'Re: ' + (replyTo.subject || '');
+    const quoted = (replyTo.body || '').slice(0, 4000).split('\n').map(l => '> ' + l).join('\n');
+    $('c_body').value = '\n\n' + 'On ' + replyTo.date + ', ' + replyTo.from + ' wrote:\n' + quoted;
+    $('rsub').textContent = 'Reply'; $('rfrom').textContent = 'To ' + (replyTo.reply_to || '');
+  } else {
+    $('c_to').value = ''; $('c_subject').value = ''; $('c_body').value = '';
+    $('rsub').textContent = 'New email'; $('rfrom').textContent = 'From your own account';
+    document.querySelectorAll('#inbox .m.active').forEach(r => r.classList.remove('active'));
+  }
+  $('reader').classList.add('composing');
+  if (!document.body.classList.contains('reading')) showReader();
+  setTimeout(() => { const f = replyTo ? $('c_body') : $('c_to'); f.focus(); if (replyTo) f.setSelectionRange(0, 0); }, 60);
+}
+function leaveCompose(){
+  $('reader').classList.remove('composing');
+  if (replyTo) { $('rsub').textContent = replyTo.subject || '(no subject)'; $('rfrom').textContent = replyTo.from + ' · ' + replyTo.date; }
+  else closeReader();
+}
+$('reply').addEventListener('click', () => { if (current) openCompose(current); });
+$('rdelete').addEventListener('click', () => { if (current) deleteUids([current.uid]); });
+$('newmail').addEventListener('click', () => { openSeq++; current = null; openCompose(null); });
+$('c_back').addEventListener('click', leaveCompose);
+$('c_cancel').addEventListener('click', () => {
+  if ($('c_body').value.trim() && !confirm('Discard this email?')) return;
+  replyTo ? leaveCompose() : closeReader();
+});
+$('compose').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!configured) return show('cres', 'Set up your email account first (Email account settings below).', false);
+  $('c_send').disabled = true; show('cres', 'Sending…', true);
+  api('/api/send', {to: $('c_to').value.trim(), subject: $('c_subject').value, body: $('c_body').value,
+                    free: true, in_reply_to: replyTo ? (replyTo.message_id || '') : ''})
+    .then(r => { show('cres', 'Sent to ' + r.to + (r.saved_to_sent ? ' (copy saved to Sent).' : '.'), true);
+                 setTimeout(() => { if (document.body.classList.contains('reading')) closeReader(); }, 1200); })
+    .catch(err => { show('cres', 'Not sent: ' + err.message, false); $('c_send').disabled = false; });
 });
 </script>
 </body>

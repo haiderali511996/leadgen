@@ -211,7 +211,7 @@ def imap_connect(cfg):
     return m
 
 
-def send_mail(cfg, to, subject, body, allow_braces=False):
+def send_mail(cfg, to, subject, body, allow_braces=False, in_reply_to=""):
     name, addr = parseaddr(to)
     if not re.fullmatch(r"[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+", addr or ""):
         raise ValueError("Recipient address is not valid")
@@ -225,6 +225,10 @@ def send_mail(cfg, to, subject, body, allow_braces=False):
     msg["Subject"] = subject.strip().replace("\n", " ")
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=cfg["FROM_EMAIL"].split("@")[-1])
+    # Threads the reply under the original in the recipient's mail app.
+    if re.fullmatch(r"<[^<>\s]{3,900}>", in_reply_to or ""):
+        msg["In-Reply-To"] = in_reply_to
+        msg["References"] = in_reply_to
     msg.set_content(body)
     s = smtp_connect(cfg)
     try:
@@ -316,11 +320,17 @@ def read_message(cfg, uid):
         raise ValueError("Bad message id")
     m = imap_connect(cfg)
     try:
-        m.select("INBOX", readonly=True)
+        m.select("INBOX")
         _, parts = m.uid("fetch", uid, "(BODY.PEEK[])")
         raw = next((p[1] for p in parts if isinstance(p, tuple)), None)
         if raw is None:
             raise ValueError("Message not found")
+        # Opening an email marks it read on the server, as any mail app does,
+        # so it shows as read in every client, not only here.
+        try:
+            m.uid("STORE", uid, "+FLAGS.SILENT", "(\\Seen)")
+        except imaplib.IMAP4.error:
+            pass
         msg = email.message_from_bytes(raw, policy=email.policy.default)
         html_body = _part_text(msg.get_body(preferencelist=("html",)))
         text = _part_text(msg.get_body(preferencelist=("plain",)))
@@ -337,7 +347,68 @@ def read_message(cfg, uid):
         return {"uid": uid, "from": str(msg.get("From", "")),
                 "reply_to": parseaddr(str(msg.get("Reply-To") or msg.get("From", "")))[1],
                 "subject": str(msg.get("Subject", "")), "date": str(msg.get("Date", "")),
+                "message_id": str(msg.get("Message-ID", "")).strip(),
                 "body": text.strip()[:20000], "html": html_body}
+    finally:
+        try:
+            m.logout()
+        except Exception:
+            pass
+
+
+TRASH_NAMES = ("Trash", "INBOX.Trash", "Deleted Items", "Deleted Messages", "[Gmail]/Trash")
+
+
+def _trash_folder(m):
+    """The server's Trash folder: the one flagged \\Trash, else a usual name."""
+    _, rows = m.list()
+    names = []
+    for row in rows or []:
+        if not isinstance(row, bytes):
+            continue
+        mt = re.match(rb'\((?P<flags>[^)]*)\) (?:"[^"]*"|NIL) (?P<name>.+)$', row)
+        if not mt:
+            continue
+        name = mt.group("name").decode("utf-8", "replace").strip()
+        if name.startswith('"') and name.endswith('"'):
+            name = name[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+        if b"\\trash" in mt.group("flags").lower():
+            return name
+        names.append(name)
+    lower = {n.lower(): n for n in names}
+    return next((lower[t.lower()] for t in TRASH_NAMES if t.lower() in lower), None)
+
+
+def delete_messages(cfg, uids):
+    """Take messages out of the inbox: into Trash where the server has one,
+    so a mistake can be undone there, otherwise deleted outright."""
+    uids = [str(u) for u in uids or [] if str(u).isdigit()][:500]
+    if not uids:
+        raise ValueError("No messages selected")
+    uidset = ",".join(uids)
+    m = imap_connect(cfg)
+    try:
+        trash = _trash_folder(m)
+        m.select("INBOX")
+        caps = {c.upper() for c in m.capabilities}
+        quoted = '"%s"' % trash.replace("\\", "\\\\").replace('"', '\\"') if trash else None
+        if trash and trash.upper() != "INBOX":
+            if "MOVE" in caps:
+                try:
+                    typ, _ = m.uid("MOVE", uidset, quoted)
+                except imaplib.IMAP4.error:
+                    typ = "NO"
+                if typ == "OK":
+                    return {"deleted": len(uids), "trash": trash}
+            typ, _ = m.uid("COPY", uidset, quoted)
+            if typ != "OK":
+                raise ValueError("Could not move the messages to " + trash)
+        m.uid("STORE", uidset, "+FLAGS.SILENT", "(\\Deleted)")
+        if "UIDPLUS" in caps:
+            m.uid("EXPUNGE", uidset)
+        else:
+            m.expunge()
+        return {"deleted": len(uids), "trash": trash}
     finally:
         try:
             m.logout()
@@ -570,8 +641,13 @@ class Handler(BaseHTTPRequestHandler):
                 cfg = load_cfg()
                 if not public_cfg(cfg)["configured"]:
                     return self._json(400, {"error": "Email account is not set up yet"})
+                # A message typed in the inbox composer is free text, so braces
+                # are allowed there; the outreach templates still check them.
                 self._json(200, send_mail(cfg, body.get("to", ""), body.get("subject", ""),
-                                          body.get("body", "")))
+                                          body.get("body", ""), allow_braces=bool(body.get("free")),
+                                          in_reply_to=str(body.get("in_reply_to", ""))))
+            elif self.path == "/api/delete":
+                self._json(200, delete_messages(load_cfg(), body.get("uids", [])))
             else:
                 self._json(404, {"error": "Not found"})
         except Exception as e:
