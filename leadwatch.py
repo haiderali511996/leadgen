@@ -44,6 +44,7 @@ MAX_LEADS_KEPT = 500
 DEFAULT_CONFIG = {
     "poll_seconds": 300,
     "your_name": "",
+    "company_name": "Aliprogrammers LLC",
     "booking_link": "",
     "alert_min_score": 7,
     "us_only": True,
@@ -264,14 +265,17 @@ def draft(item, skills, mkt, cfg):
     else:
         stack = ", ".join((skills + mkt)[:3]) if skills else "web development"
         who = ("I'm a senior software engineer and this is the kind of work I do every day "
-               "(%s). I can start this week, and I share progress in short weekly demos so "
-               "you always see where things stand." % stack)
+               "(%s). I run %s. I can start this week, and I share progress in short weekly demos so "
+               "you always see where things stand."
+               % (stack, cfg.get("company_name") or "my own development studio"))
         ask = ("Could you tell me a bit more about what you need built and by when? "
                "I'll reply with examples of similar work and a clear estimate.")
     lines = ['Hi, I saw your post: "%s".' % topic, "", who, "", ask]
     if cfg.get("booking_link"):
         lines += ["", "If a quick call is easier, you can pick a time here: %s" % cfg["booking_link"]]
     lines += ["", cfg.get("your_name") or "{your name}"]
+    if cfg.get("company_name"):
+        lines.append(cfg["company_name"])
     return "\n".join(lines)
 
 

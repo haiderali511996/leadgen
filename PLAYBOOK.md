@@ -1,4 +1,4 @@
-# Lead-Generation Playbook
+# Aliprogrammers LLC Lead-Generation Playbook
 
 **Offer:** AI automations and custom software (Python, modern JS, PHP, LLMs), with SEO and digital marketing as an add-on.
 
@@ -190,6 +190,7 @@ Fill every `{…}` from the prospect's own post, job ad or website. If you canno
 > Worth a 15-minute call to see whether it fits your setup?
 >
 > {your name}
+> Aliprogrammers LLC
 
 **Email 2 – support overload (ICP A, e-commerce)**
 
@@ -204,6 +205,7 @@ Fill every `{…}` from the prospect's own post, job ad or website. If you canno
 > Would it help if I sent a two-minute video showing how it would work on your store?
 >
 > {your name}
+> Aliprogrammers LLC
 
 **Email 3 – just funded (ICP B)**
 
@@ -218,6 +220,7 @@ Fill every `{…}` from the prospect's own post, job ad or website. If you canno
 > If engineering capacity is the bottleneck, do you have 15 minutes this week?
 >
 > {your name}
+> Aliprogrammers LLC
 
 **Email 4 – outgrown no-code (ICP B)**
 
@@ -232,6 +235,7 @@ Fill every `{…}` from the prospect's own post, job ad or website. If you canno
 > Happy to look at your setup and tell you honestly whether a rebuild is worth it yet. Want to send me a link?
 >
 > {your name}
+> Aliprogrammers LLC
 
 **Email 5 – agency partner (ICP A, white-label)**
 
@@ -246,6 +250,7 @@ Fill every `{…}` from the prospect's own post, job ad or website. If you canno
 > Is that something your clients ask for? If so, I can send two short examples.
 >
 > {your name}
+> Aliprogrammers LLC
 
 ### LinkedIn DMs
 

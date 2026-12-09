@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Outreach sender</title>
+<title>Aliprogrammers LLC outreach</title>
 <style>
   :root { --ink:#1c1b19; --muted:#6b675f; --line:#d9d4c8; --paper:#f6f3ec; --card:#fffdf8; --wa:#1f6f4a; --accent:#b4530a; }
   * { box-sizing:border-box; }
@@ -45,7 +45,7 @@
 </head>
 <body>
 <main>
-  <h1>Outreach sender</h1>
+  <h1>Aliprogrammers LLC outreach</h1>
   <p class="sub">Fill in one prospect, check the message, then open it in WhatsApp or your email app with one click. You press Send yourself, from your own number and address.</p>
 
   <div class="grid">
@@ -118,15 +118,15 @@
 const $ = id => document.getElementById(id);
 const T = {
   manual: { s: 'Quick idea for {company}',
-    b: "Hi {first}, I noticed {trigger}. A lot of that kind of work can be automated so your team only handles the exceptions.\n\nI'm a software engineer and I build exactly this: a system that reads the incoming emails, forms or documents, does the routine part, and flags anything unusual for a person.\n\nWould a 15-minute call be useful to see if it fits {company}?\n\n{me}" },
+    b: "Hi {first}, I noticed {trigger}. A lot of that kind of work can be automated so your team only handles the exceptions.\n\nI'm a software engineer and I build exactly this: a system that reads the incoming emails, forms or documents, does the routine part, and flags anything unusual for a person.\n\nWould a 15-minute call be useful to see if it fits {company}?\n\n{me}\nAliprogrammers LLC" },
   devhire: { s: 'Your developer search',
-    b: "Hi {first}, I saw that {trigger}. I'm a freelance full-stack engineer (Python, React/Next.js, PHP, AI and LLM features).\n\nI can start this week and I work in weekly demos, so you always see where things stand.\n\nCan I send you two short examples of similar work?\n\n{me}" },
+    b: "Hi {first}, I saw that {trigger}. I'm a freelance full-stack engineer (Python, React/Next.js, PHP, AI and LLM features).\n\nI can start this week and I work in weekly demos, so you always see where things stand.\n\nCan I send you two short examples of similar work?\n\n{me}\nAliprogrammers LLC" },
   founder: { s: 'Building {company}',
-    b: "Hi {first}, I read that {trigger}. I build first versions for founders: backend, front end, and AI features where they help.\n\nIf engineering time is what's holding {company} back, I'd be glad to look at what you have and tell you honestly what it would take.\n\nDo you have 15 minutes this week?\n\n{me}" },
+    b: "Hi {first}, I read that {trigger}. I build first versions for founders: backend, front end, and AI features where they help.\n\nIf engineering time is what's holding {company} back, I'd be glad to look at what you have and tell you honestly what it would take.\n\nDo you have 15 minutes this week?\n\n{me}\nAliprogrammers LLC" },
   local: { s: 'Something I noticed about {company} online',
-    b: "Hi {first}, I was looking at {company} on Google and noticed {trigger}. That is probably costing you calls.\n\nI fix this for local businesses. Would you like me to send a short note on what I'd change? No charge for the note.\n\n{me}" },
+    b: "Hi {first}, I was looking at {company} on Google and noticed {trigger}. That is probably costing you calls.\n\nI fix this for local businesses. Would you like me to send a short note on what I'd change? No charge for the note.\n\n{me}\nAliprogrammers LLC" },
   agency: { s: 'Development work for {company} clients',
-    b: "Hi {first}, I noticed {trigger}. When one of your clients asks for a custom tool, chatbot or integration, I can build it under {company}'s brand. You keep the client and the margin.\n\nIs that something your clients ask for? If so I can send two short examples.\n\n{me}" }
+    b: "Hi {first}, I noticed {trigger}. When one of your clients asks for a custom tool, chatbot or integration, I can build it under {company}'s brand. You keep the client and the margin.\n\nIs that something your clients ask for? If so I can send two short examples.\n\n{me}\nAliprogrammers LLC" }
 };
 function fill(str){
   return str.replace(/\{first\}/g, $('first').value.trim() || 'there')
