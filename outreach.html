@@ -6,166 +6,276 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Leads">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#f6f3ec">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#10231c">
 <link rel="apple-touch-icon" href="/icon.png">
 <link rel="manifest" href="/manifest.json">
-<title>Aliprogrammers LLC outreach</title>
+<title>Aliprogrammers LLC admin</title>
 <style>
-  :root { --ink:#1c1b19; --muted:#6b675f; --line:#d9d4c8; --paper:#f6f3ec; --card:#fffdf8; --wa:#1f6f4a; --accent:#b4530a; }
+  :root { --ink:#16211d; --muted:#66736d; --line:#dfe5e1; --bg:#f1f4f2; --card:#ffffff; --side:#10231c; --side2:#1a352b;
+          --sidetext:#b9c9c1; --brand:#e8862a; --wa:#1c7a4f; --good:#1c7a4f; --bad:#b3361f; --soft:#f7f9f8; --sidew:236px; }
   * { box-sizing:border-box; }
-  body { margin:0; font:15px/1.5 Georgia,"Times New Roman",serif; color:var(--ink); background:var(--paper); }
-  main { max-width:860px; margin:0 auto; padding:28px 20px 60px; }
-  h1 { font-size:28px; margin:0 0 4px; }
-  p.sub { color:var(--muted); margin:0 0 20px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; background:var(--card); border:1px solid var(--line); padding:14px; }
-  label { display:flex; flex-direction:column; gap:4px; font:12px/1.3 system-ui,sans-serif; color:var(--muted); }
-  input, select, textarea { font:14px system-ui,sans-serif; padding:8px; border:1px solid var(--line); background:#fff; color:var(--ink); width:100%; }
+  html, body { height:100%; }
+  body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  a { color:inherit; }
+
+  /* ---- shell ---- */
+  #side { position:fixed; inset:0 auto 0 0; width:var(--sidew); background:var(--side); color:var(--sidetext); display:flex; flex-direction:column; z-index:30; padding-top:env(safe-area-inset-top); }
+  .brand { display:flex; align-items:center; gap:10px; padding:18px 18px 16px; color:#fff; font-weight:700; font-size:15px; letter-spacing:.01em; }
+  .brand i { width:30px; height:30px; border-radius:8px; background:var(--brand); display:grid; place-items:center; font-style:normal; color:#10231c; font-weight:800; }
+  .brand small { display:block; font-weight:500; font-size:11px; color:var(--sidetext); letter-spacing:.06em; text-transform:uppercase; }
+  nav { padding:6px 10px; display:flex; flex-direction:column; gap:2px; overflow:auto; }
+  nav .cap { font-size:10.5px; letter-spacing:.09em; text-transform:uppercase; color:#7f958b; padding:14px 10px 6px; }
+  nav a { display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:8px; text-decoration:none; color:var(--sidetext); font-weight:500; cursor:pointer; }
+  nav a svg { width:18px; height:18px; flex:none; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  nav a:hover { background:var(--side2); color:#fff; }
+  nav a.on { background:var(--side2); color:#fff; box-shadow:inset 3px 0 0 var(--brand); }
+  nav a b { margin-left:auto; min-width:22px; padding:1px 7px; border-radius:20px; background:var(--brand); color:#10231c; font-size:11.5px; text-align:center; }
+  nav a b:empty { display:none; }
+  .sidefoot { margin-top:auto; padding:14px 18px calc(14px + env(safe-area-inset-bottom)); font-size:12px; border-top:1px solid var(--side2); }
+  .sidefoot span { display:block; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#7f958b; margin-right:6px; }
+  .dot.ok { background:#4fd08e; } .dot.bad { background:#ef7a5f; }
+
+  #top { position:sticky; top:0; z-index:20; margin-left:var(--sidew); height:58px; padding:0 26px; display:flex; align-items:center; gap:14px; background:var(--card); border-bottom:1px solid var(--line); }
+  #top h1 { font-size:18px; margin:0; font-weight:700; }
+  #top p { margin:0; color:var(--muted); font-size:12.5px; }
+  #top .sp { margin-left:auto; }
+  #menu { display:none; background:none; border:0; padding:6px; color:var(--ink); }
+  #menu svg { width:24px; height:24px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; display:block; }
+  #shade { display:none; position:fixed; inset:0; background:rgba(10,20,16,.45); z-index:25; }
+  main { margin-left:var(--sidew); padding:24px 26px 60px; max-width:1180px; }
+  .view { display:none; } .view.on { display:block; }
+  body:not(.live) .liveonly { display:none !important; }
+  body.live .fileonly { display:none; }
+
+  /* ---- parts ---- */
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:16px; }
+  .panel > h2 { font-size:14.5px; margin:0 0 4px; } .panel > p.hint { margin:0 0 14px; color:var(--muted); font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+  label { display:flex; flex-direction:column; gap:5px; font-size:12px; font-weight:600; color:var(--muted); }
+  input, select, textarea { font:14px system-ui,sans-serif; padding:9px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); width:100%; }
+  input:focus, select:focus, textarea:focus { outline:2px solid rgba(232,134,42,.35); border-color:var(--brand); }
   textarea { min-height:190px; resize:vertical; line-height:1.5; }
   .full { grid-column:1/-1; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px; }
-  button { font:600 14px system-ui,sans-serif; padding:10px 16px; border:1px solid var(--ink); background:var(--ink); color:#fff; cursor:pointer; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:14px; }
+  button, a.btn { font:600 13.5px system-ui,sans-serif; padding:9px 15px; border-radius:8px; border:1px solid var(--side); background:var(--side); color:#fff; cursor:pointer; text-decoration:none; display:inline-block; }
   button.wa { background:var(--wa); border-color:var(--wa); }
-  button.ghost { background:transparent; color:var(--ink); }
-  button:disabled { opacity:.4; cursor:not-allowed; }
-  #count { font:12px system-ui,sans-serif; color:var(--muted); margin-left:auto; }
-  #warn { font:13px system-ui,sans-serif; color:var(--accent); margin-top:10px; min-height:1.4em; }
-  .app { display:none; }
-  body.live .app { display:block; }
-  body.live .fileonly { display:none; }
-  h2 { font-size:17px; margin:32px 0 10px; border-bottom:2px solid var(--ink); padding-bottom:4px; }
-  #sendres, #setres { font:13px system-ui,sans-serif; margin-top:10px; white-space:pre-line; }
-  .ok { color:var(--wa); } .err { color:#a3331f; }
-  #watchstatus { color:var(--muted); } #watchstatus.err { color:#a3331f; font-weight:600; }
-  #inbox { background:var(--card); border:1px solid var(--line); font:13px system-ui,sans-serif; }
-  #inbox .m { display:grid; grid-template-columns:22px minmax(120px,220px) 1fr auto; gap:10px; padding:8px 10px; border-bottom:1px solid var(--line); cursor:pointer; }
-  #inbox .m:hover { background:#f3efe4; } #inbox .m.unread { font-weight:700; }
-  #inbox .m input { width:18px; height:18px; padding:0; margin:0; align-self:center; cursor:pointer; }
-  #inbox .m.open { background:#efe9d8; }
-  #compose { display:none; margin-bottom:10px; }
-  #compose textarea { min-height:160px; }
-  #mailres { font:13px system-ui,sans-serif; }
+  button.ghost, a.btn.ghost { background:#fff; color:var(--ink); border-color:var(--line); }
+  button.ghost:hover, a.btn.ghost:hover { border-color:var(--ink); }
+  button.danger { background:#fff; color:var(--bad); border-color:#e7c4bb; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  #count { font-size:12px; color:var(--muted); margin-left:auto; }
+  #warn { font-size:13px; color:var(--brand); margin-top:10px; min-height:1.4em; font-weight:600; }
+  #sendres, #setres, #watchres { font-size:13px; margin-top:10px; white-space:pre-line; }
+  .ok { color:var(--good); } .err { color:var(--bad); }
+  .note { padding:12px 14px; border-left:4px solid var(--brand); background:var(--card); border-radius:0 10px 10px 0; font-size:13px; margin-bottom:16px; }
+
+  .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:16px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .tile span { display:block; font-size:11.5px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); }
+  .tile b { font-size:26px; line-height:1.25; font-variant-numeric:tabular-nums; }
+  .tile.hl { background:var(--side); border-color:var(--side); color:#fff; } .tile.hl span { color:var(--sidetext); }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  #leadnote, #mailres { font-size:12.5px; color:var(--muted); }
+  #watchstatus { font-size:13px; line-height:1.6; white-space:pre-line; color:var(--muted); margin-bottom:12px; }
+  #watchstatus:empty { display:none; } #watchstatus.err { color:var(--bad); font-weight:600; }
+
+  #leads .l { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:12px; display:grid; grid-template-columns:54px 1fr; gap:4px 14px; }
+  #leads .l > * { grid-column:2; }
+  #leads .l .sc { grid-column:1; grid-row:1 / span 3; align-self:start; width:54px; height:54px; border-radius:12px; display:grid; place-items:center; font-size:19px; font-weight:800; background:#e9eeeb; color:var(--ink); }
+  #leads .l .sc.hot { background:var(--brand); color:#10231c; } #leads .l .sc.warm { background:#f6dcbd; }
+  #leads .l .sc small { font-size:10px; font-weight:600; margin-top:-8px; opacity:.75; }
+  #leads .l .ttl { font-weight:700; font-size:14.5px; }
+  #leads .l .meta { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 6px; }
+  .chip { font-size:11.5px; font-weight:600; padding:2px 9px; border-radius:20px; background:#eef2f0; color:var(--muted); }
+  .chip.c { background:#dff3e8; color:var(--good); } .chip.n { background:#fdebd8; color:#9a5310; } .chip.s { background:var(--side); color:#fff; }
+  #leads .l .txt { color:#3d4a44; font-size:13px; max-height:4.6em; overflow:hidden; }
+  #leads .l label { margin-top:10px; } #leads .l textarea { min-height:92px; font-size:13px; background:var(--soft); }
+  #leads .l .row { margin-top:10px; } #leads .l .row button, #leads .l .row a.btn { padding:7px 12px; font-size:12.5px; }
+  #leads .l .copied { color:var(--good); font-size:12.5px; font-weight:600; }
+  .empty { padding:34px 16px; text-align:center; color:var(--muted); background:var(--card); border:1px dashed var(--line); border-radius:12px; }
+
+  #inbox { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; font-size:13px; }
+  #inbox .m { display:grid; grid-template-columns:22px minmax(140px,240px) 1fr auto; gap:12px; padding:11px 14px; border-bottom:1px solid var(--line); cursor:pointer; color:#4a5751; }
+  #inbox .m:last-child { border-bottom:0; }
+  #inbox .m:hover { background:var(--soft); } #inbox .m.unread { font-weight:700; color:var(--ink); box-shadow:inset 3px 0 0 var(--brand); }
+  #inbox .m.open { background:#fdf3e6; }
+  #inbox .m input, #selall { width:18px; height:18px; padding:0; margin:0; align-self:center; cursor:pointer; accent-color:var(--side); }
   #inbox .m span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #leads .l { background:var(--card); border:1px solid var(--line); padding:10px 12px; margin-bottom:8px; font:13px/1.5 system-ui,sans-serif; }
-  #leads .l b.sc { display:inline-block; min-width:44px; padding:1px 6px; margin-right:8px; background:var(--ink); color:#fff; text-align:center; }
-  #leads .l .meta { color:var(--muted); font-size:12px; margin:2px 0 6px; }
-  #leads .l .txt { max-height:4.5em; overflow:hidden; }
-  #leads .l button { padding:5px 10px; font-size:12px; }
-  #reader { display:none; background:var(--card); border:1px solid var(--line); padding:14px; margin-top:10px; font:13px/1.5 system-ui,sans-serif; }
-  #reader pre { white-space:pre-wrap; font:13px/1.5 system-ui,sans-serif; margin:10px 0; max-height:320px; overflow:auto; }
-  @media (max-width:640px) {
-    main { padding:calc(16px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom)); }
-    h1 { font-size:22px; }
+  #compose { display:none; } #compose textarea { min-height:170px; }
+  #reader { display:none; } #reader pre { white-space:pre-wrap; font:13.5px/1.55 system-ui,sans-serif; margin:12px 0; max-height:380px; overflow:auto; padding:12px; background:var(--soft); border-radius:8px; }
+  #reports { width:100%; height:calc(100vh - 110px); border:1px solid var(--line); border-radius:12px; background:var(--card); }
+
+  @media (max-width:900px) {
+    #side { transform:translateX(-100%); transition:transform .2s ease; width:270px; }
+    body.nav #side { transform:none; } body.nav #shade { display:block; }
+    #top, main { margin-left:0; } #top { padding:0 14px; padding-top:env(safe-area-inset-top); height:calc(54px + env(safe-area-inset-top)); } #top p { display:none; }
+    #menu { display:block; } main { padding:16px 14px calc(50px + env(safe-area-inset-bottom)); }
+    .tiles { grid-template-columns:repeat(2,1fr); gap:10px; } .tile b { font-size:22px; }
     input, select, textarea { font-size:16px; padding:11px 10px; }
-    .grid { grid-template-columns:1fr; padding:12px; }
-    .row > button, .row > a { flex:1 1 46%; text-align:center; padding:13px 10px; }
+    .grid { grid-template-columns:1fr; } .panel { padding:14px; }
+    .row > button, .row > a.btn, .bar > button { flex:1 1 46%; text-align:center; padding:12px 10px; }
     #count { flex-basis:100%; text-align:right; }
-    #leads .l .row > button, #leads .l .row > a { flex:1 1 30%; padding:11px 8px; font-size:13px; }
-    #leads .l .row > button:first-child { flex-basis:100%; }
-    #inbox .m { grid-template-columns:28px 1fr; gap:2px 6px; padding:10px 12px; }
+    #leads .l { grid-template-columns:44px 1fr; gap:4px 10px; padding:12px; } #leads .l .sc { width:44px; height:44px; font-size:16px; }
+    #leads .l label, #leads .l .row, #leads .l .copied { grid-column:1 / -1; }
+    #leads .l .row > :first-child { flex-basis:100%; }
+    #inbox .m { grid-template-columns:28px 1fr; gap:2px 8px; padding:11px 12px; }
     #inbox .m input { grid-row:1 / span 3; width:22px; height:22px; }
-    #inbox .m span { grid-column:2; }
-    #inbox .m span:last-child { color:var(--muted); font-size:12px; }
-    textarea { min-height:240px; }
+    #inbox .m span { grid-column:2; } #inbox .m span:last-child { color:var(--muted); font-size:12px; font-weight:400; }
   }
-  .note { margin-top:26px; padding:12px 14px; border-left:4px solid var(--accent); background:var(--card); font:13px/1.5 system-ui,sans-serif; }
 </style>
 </head>
 <body>
+<aside id="side">
+  <div class="brand"><i>A</i><div>Aliprogrammers LLC<small>Lead admin</small></div></div>
+  <nav>
+    <div class="cap liveonly">Work</div>
+    <a data-view="leads" class="liveonly"><svg viewBox="0 0 24 24"><path d="M3 12l3-8h12l3 8v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 12h5l1 3h6l1-3h5"/></svg>New leads <b id="n_leads"></b></a>
+    <a data-view="outreach"><svg viewBox="0 0 24 24"><path d="M21 3L3 10l7 3 3 7z"/><path d="M10 13l5-5"/></svg>Write a message</a>
+    <a data-view="mail" class="liveonly"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Inbox <b id="n_mail"></b></a>
+    <a data-view="report" class="liveonly"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports</a>
+    <div class="cap liveonly">Settings</div>
+    <a data-view="watcher" class="liveonly"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>Lead watcher</a>
+    <a data-view="account" class="liveonly"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Email account</a>
+  </nav>
+  <div class="sidefoot liveonly"><span id="who">Email not set up</span><i class="dot" id="whodot"></i><em id="whostate" style="font-style:normal">Not connected</em></div>
+</aside>
+<div id="shade"></div>
+<header id="top">
+  <button id="menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <div><h1 id="vtitle">New leads</h1><p id="vsub"></p></div>
+</header>
 <main>
-  <h1>Aliprogrammers LLC outreach</h1>
-  <p class="app" style="margin:0 0 6px;font:600 14px system-ui,sans-serif"><a href="/tracker" style="color:var(--accent)">Open the dashboard →</a></p>
-  <p class="sub">Fill in one prospect, check the message, then open it in WhatsApp or your email app with one click. You press Send yourself, from your own number and address.</p>
 
-  <div class="grid">
-    <label>First name <input id="first" placeholder="Sara"></label>
-    <label>Company <input id="company" placeholder="Example Logistics"></label>
-    <label>WhatsApp number with country code <input id="phone" placeholder="+1 555 010 0199" inputmode="tel"></label>
-    <label>Email <input id="email" type="email" placeholder="sara@example.com"></label>
-    <label class="full">What you noticed (their post, job ad, or a problem on their site) <input id="trigger" placeholder="you're hiring two data-entry clerks"></label>
-    <label>Your name <input id="me" placeholder="Your name"></label>
-    <label>Message type
-      <select id="tpl">
-        <option value="manual">Manual work / hiring for admin roles</option>
-        <option value="devhire">They posted looking for a developer</option>
-        <option value="founder">Founder who needs a product built</option>
-        <option value="local">Local business: website or Google issue</option>
-        <option value="agency">Agency: white-label partner</option>
-      </select>
-    </label>
-    <label class="full">Email subject <input id="subject"></label>
-    <label class="full">Message (edit freely before sending) <textarea id="msg"></textarea></label>
-  </div>
-
-  <div class="row">
-    <button class="wa" id="wa">Open in WhatsApp</button>
-    <button id="send" class="app" style="display:none">Send email now</button>
-    <button id="mail">Open in email</button>
-    <button class="ghost" id="copy">Copy message</button>
-    <button class="ghost" id="reset">Rebuild from template</button>
-    <span id="count"></span>
-  </div>
-  <div id="warn"></div>
-  <div id="sendres"></div>
-
-  <div class="app">
-    <h2>New leads</h2>
-    <div class="row" style="margin:0 0 10px"><button id="checknow">Check for leads now</button><button class="ghost" id="refleads">Refresh list</button><span id="leadnote" style="font:12px system-ui,sans-serif;color:var(--muted)"></span></div>
-    <div id="watchstatus" style="font:13px/1.6 system-ui,sans-serif;margin:0 0 10px;white-space:pre-line"></div>
+  <section class="view" id="v_leads">
+    <div class="tiles">
+      <div class="tile hl"><span>Waiting</span><b id="t_total">0</b></div>
+      <div class="tile"><span>With phone or email</span><b id="t_contact">0</b></div>
+      <div class="tile"><span>Reply on the post</span><b id="t_reply">0</b></div>
+      <div class="tile"><span>Scored 8 or more</span><b id="t_hot">0</b></div>
+    </div>
+    <div class="bar"><button id="checknow">Check for leads now</button><button class="ghost" id="refleads">Refresh list</button><span id="leadnote"></span></div>
+    <div id="watchstatus"></div>
     <div id="leads"></div>
+  </section>
 
-    <h2>Inbox</h2>
-    <div class="row" style="margin:0 0 10px">
-      <button id="newmail">New email</button><button class="ghost" id="refresh">Refresh inbox</button>
-      <label style="flex-direction:row;align-items:center;gap:6px;font-size:13px;color:var(--ink)"><input type="checkbox" id="selall" style="width:18px;height:18px;padding:0"> Select all</label>
-      <button class="ghost" id="markread" disabled>Mark read</button><button class="ghost" id="markunread" disabled>Mark unread</button><button class="ghost" id="delmail" disabled>Delete</button>
+  <section class="view" id="v_outreach">
+    <div class="panel">
+      <h2>Prospect and message</h2>
+      <p class="hint">Fill in one prospect, check the message, then send it by WhatsApp or email. You press Send yourself, from your own number and address.</p>
+      <div class="grid">
+        <label>First name <input id="first" placeholder="Sara"></label>
+        <label>Company <input id="company" placeholder="Example Logistics"></label>
+        <label>WhatsApp number with country code <input id="phone" placeholder="+1 555 010 0199" inputmode="tel"></label>
+        <label>Email <input id="email" type="email" placeholder="sara@example.com"></label>
+        <label class="full">What you noticed (their post, job ad, or a problem on their site) <input id="trigger" placeholder="you're hiring two data-entry clerks"></label>
+        <label>Your name <input id="me" placeholder="Your name"></label>
+        <label>Message type
+          <select id="tpl">
+            <option value="manual">Manual work / hiring for admin roles</option>
+            <option value="devhire">They posted looking for a developer</option>
+            <option value="founder">Founder who needs a product built</option>
+            <option value="local">Local business: website or Google issue</option>
+            <option value="agency">Agency: white-label partner</option>
+          </select>
+        </label>
+        <label class="full">Email subject <input id="subject"></label>
+        <label class="full">Message (edit freely before sending) <textarea id="msg"></textarea></label>
+      </div>
+      <div class="row">
+        <button class="wa" id="wa">Open in WhatsApp</button>
+        <button id="send" class="liveonly">Send email now</button>
+        <button class="ghost" id="mail">Open in email</button>
+        <button class="ghost" id="copy">Copy message</button>
+        <button class="ghost" id="reset">Rebuild from template</button>
+        <span id="count"></span>
+      </div>
+      <div id="warn"></div>
+      <div id="sendres"></div>
+    </div>
+    <div class="note fileonly">To send and receive email inside this page, run <code>python3 mailapp.py</code> on your computer and open <code>http://127.0.0.1:8765</code>.</div>
+    <div class="note"><b>Before you send.</b> Use only numbers and emails the business itself has published (website, Google listing, the post itself). Send one personal message per prospect, not a bulk blast: WhatsApp restricts numbers that get reported as spam. If someone says no, do not message again.</div>
+  </section>
+
+  <section class="view" id="v_mail">
+    <div class="bar">
+      <button id="newmail">New email</button><button class="ghost" id="refresh">Refresh</button>
+      <label style="flex-direction:row;align-items:center;gap:6px;font-size:13px;color:var(--ink);margin:0 6px"><input type="checkbox" id="selall"> Select all</label>
+      <button class="ghost" id="markread" disabled>Mark read</button><button class="ghost" id="markunread" disabled>Mark unread</button><button class="danger" id="delmail" disabled>Delete</button>
       <span id="mailres"></span>
     </div>
-    <div id="compose" class="grid">
-      <label class="full">To <input id="c_to" type="email" placeholder="name@example.com" autocapitalize="none"></label>
-      <label class="full">Subject <input id="c_subject"></label>
-      <label class="full">Message <textarea id="c_body"></textarea></label>
-      <div class="row full" style="margin-top:0"><button id="c_send">Send</button><button class="ghost" id="c_cancel">Cancel</button><span id="c_res" style="font:13px system-ui,sans-serif"></span></div>
+    <div id="compose" class="panel">
+      <h2>New email</h2>
+      <div class="grid" style="margin-top:10px">
+        <label class="full">To <input id="c_to" type="email" placeholder="name@example.com" autocapitalize="none"></label>
+        <label class="full">Subject <input id="c_subject"></label>
+        <label class="full">Message <textarea id="c_body"></textarea></label>
+      </div>
+      <div class="row"><button id="c_send">Send</button><button class="ghost" id="c_cancel">Cancel</button><span id="c_res" style="font-size:13px"></span></div>
     </div>
-    <div id="inbox"><div style="padding:12px;color:var(--muted)">Set up your email account below, then refresh.</div></div>
-    <div id="reader"><b id="rsub"></b><div id="rfrom" style="color:var(--muted)"></div><pre id="rbody"></pre><button id="reply">Reply to this</button></div>
+    <div id="inbox"><div style="padding:14px;color:var(--muted)">Set up your email account under Settings, then refresh.</div></div>
+    <div id="reader" class="panel" style="margin-top:14px"><h2 id="rsub"></h2><div id="rfrom" style="color:var(--muted);font-size:12.5px"></div><pre id="rbody"></pre><button id="reply">Reply to this</button></div>
+  </section>
 
-    <h2>Lead watcher settings</h2>
-    <div class="grid">
-      <label>Your name (signs the drafts) <input id="w_your_name"></label>
-      <label>Company name <input id="w_company_name"></label>
-      <label class="full">Booking link (Calendly or Google Calendar, optional) <input id="w_booking_link" placeholder="https://"></label>
-      <label class="full">Google Alerts feed addresses, one per line <textarea id="w_feeds" style="min-height:110px" placeholder="https://www.google.com/alerts/feeds/..." autocapitalize="none" spellcheck="false"></textarea></label>
+  <section class="view" id="v_report"><iframe id="reports" title="Reports"></iframe></section>
+
+  <section class="view" id="v_watcher">
+    <div class="panel">
+      <h2>Lead watcher</h2>
+      <p class="hint">The watcher checks these feeds every 5 minutes and signs every draft with the name and company below.</p>
+      <div class="grid">
+        <label>Your name (signs the drafts) <input id="w_your_name"></label>
+        <label>Company name <input id="w_company_name"></label>
+        <label class="full">Booking link (Calendly or Google Calendar, optional) <input id="w_booking_link" placeholder="https://"></label>
+        <label class="full">Google Alerts feed addresses, one per line <textarea id="w_feeds" style="min-height:160px" placeholder="https://www.google.com/alerts/feeds/..." autocapitalize="none" spellcheck="false"></textarea></label>
+      </div>
+      <div class="row"><button id="savewatch">Save watcher settings</button></div>
+      <div id="watchres"></div>
     </div>
-    <div class="row"><button id="savewatch">Save watcher settings</button></div>
-    <div id="watchres" style="font:13px system-ui,sans-serif;margin-top:10px"></div>
+  </section>
 
-    <h2>Email account settings</h2>
-    <div class="grid">
-      <label>Your name (shown to recipients) <input id="s_FROM_NAME"></label>
-      <label>Your email address <input id="s_FROM_EMAIL" type="email"></label>
-      <label>Login username (usually the same address) <input id="s_MAIL_USER" autocomplete="off"></label>
-      <label>Password or app password <input id="s_MAIL_PASSWORD" type="password" autocomplete="new-password" placeholder="leave blank to keep saved one"></label>
-      <label>SMTP host (outgoing) <input id="s_SMTP_HOST" placeholder="mail.yourdomain.com"></label>
-      <label>SMTP port <input id="s_SMTP_PORT" inputmode="numeric" placeholder="465"></label>
-      <label>SMTP security
-        <select id="s_SMTP_SECURITY"><option value="ssl">SSL/TLS (port 465)</option><option value="starttls">STARTTLS (port 587)</option><option value="none">None (not recommended)</option></select>
-      </label>
-      <label>IMAP host (incoming) <input id="s_IMAP_HOST" placeholder="mail.yourdomain.com"></label>
-      <label>IMAP port <input id="s_IMAP_PORT" inputmode="numeric" placeholder="993"></label>
-      <label>Sent folder name (optional, to keep copies) <input id="s_SENT_FOLDER" placeholder="Sent"></label>
+  <section class="view" id="v_account">
+    <div class="panel">
+      <h2>Email account</h2>
+      <p class="hint">Used to send messages, read your inbox and email you lead alerts.</p>
+      <div class="grid">
+        <label>Your name (shown to recipients) <input id="s_FROM_NAME"></label>
+        <label>Your email address <input id="s_FROM_EMAIL" type="email"></label>
+        <label>Login username (usually the same address) <input id="s_MAIL_USER" autocomplete="off"></label>
+        <label>Password or app password <input id="s_MAIL_PASSWORD" type="password" autocomplete="new-password" placeholder="leave blank to keep saved one"></label>
+        <label>SMTP host (outgoing) <input id="s_SMTP_HOST" placeholder="mail.yourdomain.com"></label>
+        <label>SMTP port <input id="s_SMTP_PORT" inputmode="numeric" placeholder="465"></label>
+        <label>SMTP security
+          <select id="s_SMTP_SECURITY"><option value="ssl">SSL/TLS (port 465)</option><option value="starttls">STARTTLS (port 587)</option><option value="none">None (not recommended)</option></select>
+        </label>
+        <label>IMAP host (incoming) <input id="s_IMAP_HOST" placeholder="mail.yourdomain.com"></label>
+        <label>IMAP port <input id="s_IMAP_PORT" inputmode="numeric" placeholder="993"></label>
+        <label>Sent folder name (optional, to keep copies) <input id="s_SENT_FOLDER" placeholder="Sent"></label>
+      </div>
+      <div class="row"><button id="savecfg">Save settings</button><button class="ghost" id="testcfg">Test connection</button></div>
+      <div id="setres"></div>
     </div>
-    <div class="row"><button id="savecfg">Save settings</button><button class="ghost" id="testcfg">Test connection</button></div>
-    <div id="setres"></div>
-  </div>
-
-  <div class="note fileonly">To send and receive email inside this page, run <code>python3 mailapp.py</code> on your computer and open <code>http://127.0.0.1:8765</code>.</div>
-
-  <div class="note">
-    <b>Before you send.</b> Use only numbers and emails the business itself has published (website, Google listing, the post itself). Send one personal message per prospect, not a bulk blast: WhatsApp restricts numbers that get reported as spam. If someone says no, do not message again.
-  </div>
+  </section>
 </main>
 <script>
+const VIEWS = { leads:['New leads','People asking for development or marketing help, best first'], outreach:['Write a message','One prospect at a time, sent by you'],
+  mail:['Inbox','Read, reply, write and delete email'], report:['Reports','Weekly numbers per channel'],
+  watcher:['Lead watcher','Where leads come from and how drafts are signed'], account:['Email account','Sending and receiving settings'] };
+const LIVE = location.protocol.startsWith('http');
+function go(v){
+  if (!VIEWS[v] || (!LIVE && v !== 'outreach')) v = LIVE ? 'leads' : 'outreach';
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v_' + v));
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.view === v));
+  document.getElementById('vtitle').textContent = VIEWS[v][0]; document.getElementById('vsub').textContent = VIEWS[v][1];
+  if (v === 'report' && !document.getElementById('reports').src) document.getElementById('reports').src = '/tracker';
+  document.body.classList.remove('nav'); if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v); window.scrollTo(0, 0);
+}
+document.querySelectorAll('nav a').forEach(a => a.addEventListener('click', () => go(a.dataset.view)));
+document.getElementById('menu').addEventListener('click', () => document.body.classList.toggle('nav'));
+document.getElementById('shade').addEventListener('click', () => document.body.classList.remove('nav'));
+window.addEventListener('hashchange', () => go(location.hash.slice(1)));
+go(location.hash.slice(1) || 'leads');
 const $ = id => document.getElementById(id);
 const T = {
   manual: { s: 'Quick idea for {company}',
@@ -222,6 +332,8 @@ const baseCheck = check;
 check = function(){ baseCheck(); $('send').disabled = $('mail').disabled || !configured; };
 function applyStatus(st){
   configured = st.configured;
+  $('who').textContent = st.FROM_EMAIL || 'Email not set up'; $('whodot').className = 'dot' + (st.configured ? ' ok' : '');
+  $('whostate').textContent = st.configured ? 'Account saved' : 'Not connected';
   SK.forEach(k => { if (st[k]) $('s_'+k).value = st[k]; });
   if (st.FROM_NAME && !$('me').value) { $('me').value = st.FROM_NAME; build(false); }
   check();
@@ -240,7 +352,7 @@ function mailAction(path, body, done){
 }
 function openCompose(to, subject, body){
   $('c_to').value = to || ''; $('c_subject').value = subject || ''; $('c_body').value = body || ''; $('c_res').textContent = '';
-  $('compose').style.display = 'grid'; $('compose').scrollIntoView({block:'center'}); (to ? $('c_body') : $('c_to')).focus();
+  go('mail'); $('compose').style.display = 'block'; $('compose').scrollIntoView({block:'start'}); (to ? $('c_body') : $('c_to')).focus();
   if (to) $('c_body').setSelectionRange(0, 0);
 }
 function loadInbox(){
@@ -248,7 +360,8 @@ function loadInbox(){
   $('inbox').innerHTML = '<div style="padding:12px;color:var(--muted)">Loading…</div>';
   api('/api/inbox').then(d => {
     $('inbox').innerHTML = '';
-    if (!d.messages.length) $('inbox').innerHTML = '<div style="padding:12px;color:var(--muted)">Inbox is empty.</div>';
+    if (!d.messages.length) $('inbox').innerHTML = '<div style="padding:14px;color:var(--muted)">Inbox is empty.</div>';
+    $('n_mail').textContent = d.messages.filter(m => m.unread).length || ''; $('whodot').className = 'dot ok'; $('whostate').textContent = 'Connected';
     d.messages.forEach(m => {
       const row = document.createElement('div'); row.className = 'm' + (m.unread ? ' unread' : ''); row.dataset.uid = m.uid;
       const cb = document.createElement('input'); cb.type = 'checkbox'; cb.setAttribute('aria-label', 'Select message');
@@ -258,14 +371,15 @@ function loadInbox(){
         current = msg; $('rsub').textContent = msg.subject; $('rfrom').textContent = msg.from + ' · ' + msg.date;
         $('rbody').textContent = msg.body; $('reader').style.display = 'block';
         document.querySelectorAll('#inbox .m.open').forEach(r => r.classList.remove('open'));
-        row.classList.remove('unread'); row.classList.add('open');
+        if (row.classList.contains('unread')) $('n_mail').textContent = (+$('n_mail').textContent - 1) || '';
+        row.classList.remove('unread'); row.classList.add('open'); $('reader').scrollIntoView({block:'nearest'});
       }).catch(e => alert(e.message)));
       $('inbox').appendChild(row);
     });
-  }).catch(e => { $('inbox').innerHTML = ''; const d = document.createElement('div'); d.style.padding = '12px'; d.className = 'err'; d.textContent = 'Could not load inbox: ' + e.message; $('inbox').appendChild(d); });
+  }).catch(e => { $('inbox').innerHTML = ''; const d = document.createElement('div'); d.style.padding = '12px'; d.className = 'err'; d.textContent = 'Could not load inbox: ' + e.message; $('inbox').appendChild(d); $('whodot').className = 'dot bad'; $('whostate').textContent = 'Inbox sign-in failed'; });
 }
 if (location.protocol.startsWith('http')) api('/api/status').then(st => {
-  document.body.classList.add('live'); $('send').style.display = '';
+  document.body.classList.add('live');
   applyStatus(st); if (st.configured && st.IMAP_HOST) loadInbox();
 }).catch(() => {});
 $('send').addEventListener('click', () => {
@@ -287,27 +401,51 @@ $('testcfg').addEventListener('click', () => {
 });
 $('refresh').addEventListener('click', loadInbox);
 function el(tag, text, cls){ const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
+function copyText(text, field){
+  // Must run inside the tap itself so the post can open in the same gesture.
+  try { field.focus(); field.select(); field.setSelectionRange(0, text.length); if (document.execCommand('copy')) return; } catch (e) {}
+  if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+}
 function loadLeads(){
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#leads')) return;   // don't wipe a reply being edited
   api('/api/leads').then(d => {
     const box = $('leads'); box.innerHTML = '';
-    $('leadnote').textContent = d.leads.length ? d.leads.length + ' waiting, best first' : 'No leads yet.';
+    $('leadnote').textContent = d.leads.length ? 'Best first. Updated ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '';
+    const has = l => (l.phones && l.phones.length) || (l.emails && l.emails.length);
+    $('t_total').textContent = d.leads.length; $('t_contact').textContent = d.leads.filter(has).length;
+    $('t_reply').textContent = d.leads.filter(l => !has(l)).length; $('t_hot').textContent = d.leads.filter(l => l.score >= 8).length;
+    $('n_leads').textContent = d.leads.length || '';
+    if (!d.leads.length) box.appendChild(el('div', 'No leads waiting. New posts appear here after each check.', 'empty'));
     d.leads.forEach(l => {
       const c = el('div', null, 'l');
-      const head = el('div'); head.appendChild(el('b', l.score + '/10', 'sc')); head.appendChild(el('b', l.title)); c.appendChild(head);
-      c.appendChild(el('div', l.source + ' · ' + (l.reasons || []).join('; '), 'meta'));
+      const sc = el('div', l.score, 'sc' + (l.score >= 8 ? ' hot' : l.score >= 6 ? ' warm' : '')); sc.appendChild(el('small', '/10')); sc.title = 'Score ' + l.score + ' out of 10'; c.appendChild(sc);
+      c.appendChild(el('div', l.title, 'ttl'));
+      const meta = el('div', null, 'meta'); meta.appendChild(el('span', l.source, 'chip s'));
+      if (l.phones && l.phones[0]) meta.appendChild(el('span', 'WhatsApp ' + l.phones[0], 'chip c'));
+      if (l.emails && l.emails[0]) meta.appendChild(el('span', l.emails[0], 'chip c'));
+      if (!(l.phones && l.phones[0]) && !(l.emails && l.emails[0])) meta.appendChild(el('span', 'No contact: reply on the post', 'chip n'));
+      (l.reasons || []).forEach(r => meta.appendChild(el('span', r, 'chip'))); c.appendChild(meta);
       c.appendChild(el('div', l.text, 'txt'));
       const row = el('div', null, 'row');
       const ph = (l.phones && l.phones[0]) || '', em = (l.emails && l.emails[0]) || '';
-      const use = el('button', ph ? 'Use draft → WhatsApp ' + ph : em ? 'Use draft → email ' + em : 'Use draft (no contact in post)');
+      const mine = t => (t || '').replace('{your name}', $('me').value.trim() || $('w_your_name').value.trim() || '{your name}');
+      const hasPost = /^https?:\/\//.test(l.link), direct = ph || em;
+      const lab = el('label', direct ? 'Short comment for the post itself (edit freely)' : 'No number or email in this post. Post this as a comment on it (edit freely)');
+      const ta = el('textarea'); ta.value = mine(l.reply || l.draft); lab.appendChild(ta); c.appendChild(lab);
+      const use = el('button', ph ? 'Use draft → WhatsApp ' + ph : em ? 'Use draft → email ' + em : 'Open full message in the form', direct ? '' : 'ghost');
       use.addEventListener('click', () => {
         $('email').value = em; $('phone').value = ph; $('trigger').value = l.title;
-        $('subject').value = 'Your post: ' + l.title.slice(0, 60); $('msg').value = l.draft.replace('{your name}', $('me').value.trim() || '{your name}');
-        edited = true; check(); window.scrollTo(0, 0);
+        $('subject').value = 'Your post: ' + l.title.slice(0, 60); $('msg').value = mine(l.draft);
+        edited = true; check(); go('outreach');
       });
-      row.appendChild(use);
-      if (/^https?:\/\//.test(l.link)) { const a = el('a', 'Open post'); a.href = l.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; row.appendChild(a); }
+      const note = el('span', '', 'copied');
+      if (hasPost) {
+        const a = el('a', 'Copy reply & open post', 'btn' + (direct ? ' ghost' : '')); a.href = l.link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.addEventListener('click', () => { copyText(ta.value, ta); note.textContent = 'Reply copied. Paste it as a comment on the post.'; });
+        if (direct) { row.appendChild(use); row.appendChild(a); } else { row.appendChild(a); row.appendChild(use); }
+      } else row.appendChild(use);
       [['Done','done'],['Skip','skipped']].forEach(([t, v]) => { const b = el('button', t, 'ghost'); b.addEventListener('click', () => api('/api/lead', {id: l.id, status: v}).then(loadLeads)); row.appendChild(b); });
-      c.appendChild(row); box.appendChild(c);
+      c.appendChild(row); c.appendChild(note); box.appendChild(c);
     });
   }).catch(e => { $('leadnote').textContent = 'Could not load leads: ' + e.message; });
 }
@@ -320,7 +458,7 @@ $('checknow').addEventListener('click', () => {
 });
 function showStatus(w){
   const st = w.status, n = (w.feeds || []).length, box = $('watchstatus');
-  if (!n) { box.textContent = 'No feeds added yet, so there is nothing to check. Add your Google Alerts feed addresses under "Lead watcher settings" below.'; box.className = 'err'; return; }
+  if (!n) { box.textContent = 'No feeds added yet, so there is nothing to check. Add your Google Alerts feed addresses in the "Lead watcher" menu.'; box.className = 'err'; return; }
   box.className = '';
   if (!st) { box.textContent = n + ' feed(s) saved. No check has run yet; tap "Check for leads now".'; return; }
   const lines = ['Last check: ' + new Date(st.at * 1000).toLocaleString() + ' · checks run every 5 minutes'];

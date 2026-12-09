@@ -300,37 +300,170 @@ def rescore_stored(leads, cfg):
     """Apply the current rules to leads already saved, so rule fixes clean up the list."""
     kept = []
     for lead in leads:
-        n, reasons, _, emails, phones, _, loc = score({"title": lead["title"], "text": lead["text"]}, cfg)
+        it = {"title": lead["title"], "text": lead["text"]}
+        n, reasons, skills, emails, phones, mkt, loc = score(it, cfg)
         if loc == "seller" or (cfg.get("us_only") and loc == "foreign"):
             continue
-        kept.append(dict(lead, score=n, reasons=reasons, emails=emails[:3], phones=phones[:3]))
+        kept.append(dict(lead, score=n, reasons=reasons, emails=emails[:3], phones=phones[:3],
+                         draft=draft(it, skills, mkt, cfg), reply=reply_draft(it, cfg)))
     return kept
 
 
-def draft(item, skills, mkt, cfg):
-    topic = item["title"][:80].rstrip(" .") or "your post"
-    if mkt and not skills:
-        who = ("I'm a senior software engineer who also runs SEO and digital marketing for "
-               "small businesses, so I handle both the technical side and the campaigns "
-               "(%s)." % ", ".join(mkt[:3]))
-        ask = ("Could you tell me what result you're after (more calls, more bookings, more "
-               "online sales) and what you've tried so far? I'll reply with what I'd change "
-               "first and what it would cost.")
-    else:
-        stack = ", ".join((skills + mkt)[:3]) if skills else "web development"
-        who = ("I'm a senior software engineer and this is the kind of work I do every day "
-               "(%s). I run %s. I can start this week, and I share progress in short weekly demos so "
-               "you always see where things stand."
-               % (stack, cfg.get("company_name") or "my own development studio"))
-        ask = ("Could you tell me a bit more about what you need built and by when? "
-               "I'll reply with examples of similar work and a clear estimate.")
-    lines = ['Hi, I saw your post: "%s".' % topic, "", who, "", ask]
-    if cfg.get("booking_link"):
-        lines += ["", "If a quick call is easier, you can pick a time here: %s" % cfg["booking_link"]]
-    lines += ["", cfg.get("your_name") or "{your name}"]
+# What the post is asking for -> (label, what I would do, question for the email, short line for a public reply)
+NEEDS = [
+    ("store", r"\b(shopify|woocommerce|e-?commerce|online store|online shop|etsy|sell(ing)? online)\b",
+     "your online store",
+     "With stores the money is usually lost in three places: slow product pages, a checkout with too many steps, and no follow-up for abandoned carts. I'd check those first before changing anything else.",
+     "Is the store already live, and is the main goal more visitors or more of the current visitors buying?",
+     "I'd start with product-page speed, the checkout steps and abandoned-cart follow-up."),
+    ("app", r"\b(mobile app|ios app|android app|iphone app|app developer|react native|flutter|build an app|an app for)\b",
+     "the app",
+     "Before any code I'd write down the three or four screens a user really needs for a first version. That keeps the first release small, cheaper, and in people's hands sooner.",
+     "Is this for iPhone, Android or both, and do you already have designs or just the idea?",
+     "I'd begin by cutting it down to the few screens a first version really needs."),
+    ("ai", r"\b(chatbot|chat bot|ai agent|ai assistant|\bai\b|llm|chatgpt|openai|gpt|automation|automate|zapier|workflow)\b",
+     "the AI and automation work",
+     "The automations that pay off are the ones that take over a task someone repeats every day: answering the same questions, copying data between systems, or sorting incoming requests. I'd pick the one task that eats the most hours and automate that first.",
+     "Which task is taking the most time right now, and which tools does it touch (email, CRM, spreadsheets)?",
+     "I'd find the one repeated task that costs the most hours and automate that first."),
+    ("crm", r"\b(crm|custom software|web app|web application|dashboard|portal|saas|database|booking system|inventory|internal tool|api integration|integration)\b",
+     "the custom system",
+     "Custom systems go wrong when they try to do everything at once. I'd map how the work is done today, build the one part that saves the most time, and add the rest in short steps you can test each week.",
+     "What are you using today (spreadsheets, another tool), and what is the one thing it can't do for you?",
+     "I'd map how you work today and build the part that saves the most time first."),
+    ("wordpress", r"\b(wordpress|elementor|wix|squarespace|webflow|divi)\b",
+     "your website",
+     "Most problems on these sites come from a heavy theme, too many plugins and missing basics for Google. I'd keep what works, fix speed and mobile layout, and make the contact or booking step obvious.",
+     "Is this a new site or fixing an existing one? If it exists, could you share the link?",
+     "I'd keep what works and fix speed, mobile layout and the contact step."),
+    ("fix", r"\b(bug|broken|not working|fix (my|our|the)|error|hacked|malware|slow (site|website)|site is down|maintenance|update (my|our) (site|website))\b",
+     "the website problem",
+     "I'd look at the problem first and tell you what is causing it before quoting anything, so you know whether it's a quick fix or something bigger.",
+     "Could you send the link and say what happens when it goes wrong?",
+     "I'd look at what is causing it first and tell you before quoting."),
+    ("website", r"\b(website|web site|web ?dev|web ?design|landing page|web developer|web designer|redesign|\bsite\b)\b",
+     "your website",
+     "A good small-business site does one job: turn a visitor into a call, booking or order. I'd build it around that one action, make it fast on phones, and set it up so Google can find it for your area.",
+     "Is this a brand-new site or a rebuild of an existing one, and what should a visitor do on it (call, book, buy)?",
+     "I'd build it around one action (call, book or buy), fast on phones and easy for Google to find."),
+    ("seo", r"\b(seo|search engine|google ranking|rank(ing)? (on|in) google|google business|google maps|local search|organic traffic)\b",
+     "SEO",
+     "For local businesses the fastest wins are usually the Google Business Profile, reviews, and a proper page for each service and area, well before any link building. I'd check where you rank today for the searches that bring paying customers.",
+     "Which service and which area matter most to you? I'll check where you show up for those now.",
+     "I'd start with your Google Business Profile, reviews and a page per service and area."),
+    ("ads", r"\b(google ads|facebook ads|meta ads|instagram ads|ppc|paid ads|ad campaign|advertising|run(ning)? ads)\b",
+     "your ads",
+     "Ads usually lose money in the targeting and on the page people land on, more than in the ad itself. I'd check what a lead costs you now, tighten who sees the ads, and send them to a page with one clear action.",
+     "Are you running ads now? If so, roughly what do you spend a month and what does a lead cost you?",
+     "I'd check what a lead costs you now, tighten the targeting and fix the landing page."),
+    ("leads", r"\b(lead gen|lead generation|more leads|more customers|more clients|more calls|more bookings|more sales|grow (my|our) (business|sales))\b",
+     "getting more leads",
+     "Before spending on anything new I'd find where leads are being lost today: people who search and don't find you, visitors who don't call, and enquiries nobody follows up. Fixing the biggest leak is usually cheaper than buying more traffic.",
+     "Where do most of your customers come from today, and how many enquiries do you get in a normal week?",
+     "I'd first find where leads are being lost today, since fixing that is cheaper than buying traffic."),
+    ("social", r"\b(social media|instagram|facebook page|tiktok|content creat|social posts|linkedin page)\b",
+     "your social media",
+     "Posting more rarely fixes it. What works is a small set of post types that show the work and the results, a steady schedule, and a clear way for people to contact you from the profile.",
+     "Which platforms are you on now, and is the goal more followers or more enquiries?",
+     "I'd set up a few post types that show your work, a steady schedule and a clear way to contact you."),
+    ("email", r"\b(email marketing|newsletter|mailchimp|klaviyo|email campaign|email list)\b",
+     "email marketing",
+     "The best return usually comes from a few automatic emails (welcome, follow-up after an enquiry, win-back) more than from regular newsletters. I'd set those up first.",
+     "How big is your list today, and which tool are you sending from?",
+     "I'd set up the few automatic emails (welcome, follow-up, win-back) first."),
+    ("marketing", r"\b(marketing|marketer|branding|promot)\w*",
+     "your marketing",
+     "I'd start by looking at how people find you now and where they drop off, then fix the weakest step first so you're not paying for traffic that doesn't convert.",
+     "What result matters most to you right now: more calls, more bookings or more online sales?",
+     "I'd look at how people find you now and fix the weakest step first."),
+]
+BUSINESS_RE = re.compile(
+    r"\b(?:my|our)\s+((?:[a-z&'-]+\s){0,2}?(?:business|company|shop|store|office|practice|restaurant|bakery|salon|firm|"
+    r"clinic|startup|start-up|nonprofit|non-profit|church|brand|studio|gym|boutique|cafe|agency|team|school|daycare))\b", re.I)
+PLACE_RE = re.compile(r"\b(?:in|near|around|based in)\s+([A-Z][a-zA-Z.]+(?:\s[A-Z][a-zA-Z]+)?(?:,\s?(?:[A-Z]{2}\b|[A-Z][a-z]+))?)")
+NOT_PLACES = {"need", "search", "the", "my", "our", "a", "an", "general", "addition", "house", "google", "facebook",
+              "linkedin", "instagram", "python", "react", "wordpress", "shopify", "php", "january", "february",
+              "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"}
+
+
+def read_post(item):
+    """Pull out what the writer needs, their business, place, budget and urgency."""
+    raw = item["title"] + ". " + item["text"]
+    raw = re.sub(r"\s[-|·]\s(Facebook|LinkedIn|Instagram|X|Twitter)\b.*$", "", item["title"]) + ". " + item["text"]
+    low = raw.lower()
+    needs = []
+    for need in NEEDS:
+        if re.search(need[1], low) and need[2] not in [n[2] for n in needs]:
+            needs.append(need)
+    biz = BUSINESS_RE.search(raw)
+    place = next((p for p in PLACE_RE.findall(raw) if p.split()[0].lower().strip(",.") not in NOT_PLACES), "")
+    budget = re.search(r"[$€£]\s?\d[\d,]*(?:\.\d+)?\s?k?(?:\s?(?:-|to)\s?[$€£]?\s?\d[\d,]*k?)?", raw)
+    business = biz.group(1).lower() if biz else ""
+    if needs and business in ("online store", "store", "team") and needs[0][0] == "store" or business == "team":
+        business = ""
+    return {"needs": needs[:2], "business": business, "place": place.rstrip(".,"),
+            "budget": budget.group(0).strip() if budget else "",
+            "urgent": bool(re.search(r"\b(asap|urgent|urgently|right away|immediately|this week|as soon as possible)\b", low))}
+
+
+def _sign(cfg):
+    out = [cfg.get("your_name") or "{your name}"]
     if cfg.get("company_name"):
-        lines.append(cfg["company_name"])
-    return "\n".join(lines)
+        out.append(cfg["company_name"])
+    return out
+
+
+def draft(item, skills, mkt, cfg):
+    """Private message (WhatsApp or email) written around what this post asks for."""
+    p = read_post(item)
+    needs = p["needs"]
+    what = " and ".join(n[2] for n in needs) if needs else "the work you described"
+    if len(needs) == 2 and needs[0][2] == needs[1][2]:
+        what = needs[0][2]
+    whose = (" for your " + p["business"]) if p["business"] else ""
+    where = (" in " + p["place"]) if p["place"] else ""
+    lines = ["Hi, I saw your post asking for help with %s%s%s." % (what, whose, where), ""]
+    if needs:
+        lines += [needs[0][3], ""]
+        if len(needs) == 2:
+            lines += ["On %s: %s" % (needs[1][2], needs[1][5]), ""]
+    else:
+        lines += ["I'd rather understand the problem before suggesting anything, so I can tell you honestly "
+                  "what it needs and what it doesn't.", ""]
+    extra = []
+    if p["budget"]:
+        extra.append("Thanks for sharing the budget (%s), it helps me suggest something that fits it." % p["budget"])
+    if p["urgent"]:
+        extra.append("I can start this week.")
+    if extra:
+        lines += [" ".join(extra), ""]
+    tech = ("python", "django", "fastapi", "flask", "javascript", "typescript", "react", "next.js", "node", "vue",
+            "angular", "php", "laravel", "wordpress", "shopify", "woocommerce", "openai", "llm", "react native", "flutter")
+    stack = ", ".join(s if s in ("next.js",) else s.title().replace("Php", "PHP").replace("Llm", "LLM").replace("Openai", "OpenAI")
+                      for s in skills if s in tech)
+    stack = ", ".join(stack.split(", ")[:3])
+    mkt_first = bool(needs) and needs[0][0] in ("seo", "ads", "leads", "social", "email", "marketing")
+    lines += ["I'm a senior software engineer at %s%s. %s I'll reply with what I'd do first and a clear estimate."
+              % (cfg.get("company_name") or "my own studio",
+                 ", and I also run SEO and marketing for small businesses" if mkt_first
+                 else (" and work with " + stack + " every day") if stack else "",
+                 needs[0][4] if needs else "Could you tell me a bit more about what you need and by when?")]
+    if cfg.get("booking_link"):
+        lines += ["", "If a quick call is easier, pick a time here: %s" % cfg["booking_link"]]
+    return "\n".join(lines + [""] + _sign(cfg))
+
+
+def reply_draft(item, cfg):
+    """Short public comment to post under the post itself when it gives no phone or email."""
+    p = read_post(item)
+    needs = p["needs"]
+    what = " and ".join(dict.fromkeys(n[2] for n in needs)) if needs else "this"
+    whose = (" for your " + p["business"]) if p["business"] else ""
+    out = "Hi, I can help with %s%s. " % (what, whose)
+    out += (needs[0][5] if needs else "I'd want to understand the problem first so I can tell you honestly what it needs.")
+    out += " " + (needs[0][4].split("?")[0] + "?" if needs else "What are you trying to get done, and by when?")
+    out += " Happy to send details by message. %s" % ", ".join(_sign(cfg))
+    return out
 
 
 def alert(mailcfg, subject, body):
@@ -379,7 +512,7 @@ def check_feeds(cfg, mailcfg, state):
                     "link": it["link"], "published": it["published"], "found": int(time.time()),
                     "score": n, "reasons": reasons, "emails": emails[:3],
                     "phones": phones[:3], "location": loc,
-                    "draft": draft(it, skills, mkt, cfg), "alert": can_alert}
+                    "draft": draft(it, skills, mkt, cfg), "reply": reply_draft(it, cfg), "alert": can_alert}
             known.add(lid); fresh.append(lead); added += 1
         print("  %s: %d posts in feed, %d new" % (name, len(items), added))
         report.append({"name": name, "posts": len(items), "new": added})

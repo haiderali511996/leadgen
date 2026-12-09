@@ -454,18 +454,19 @@ def icon_png(size=180):
 
 MANIFEST = json.dumps({
     "name": "Aliprogrammers Leads", "short_name": "Leads", "start_url": "/",
-    "display": "standalone", "background_color": "#f6f3ec", "theme_color": "#1c1b19",
+    "display": "standalone", "background_color": "#f1f4f2", "theme_color": "#10231c",
     "icons": [{"src": "/icon.png", "sizes": "180x180", "type": "image/png"}]}).encode()
 
 LOGIN_PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Leads: sign in</title>
 <link rel="apple-touch-icon" href="/icon.png">
-<style>body{margin:0;font:17px/1.5 system-ui,sans-serif;background:#f6f3ec;color:#1c1b19}
-main{max-width:360px;margin:18vh auto 0;padding:0 24px}h1{font:700 26px Georgia,serif;margin:0 0 6px}
-p{color:#6b675f;margin:0 0 18px}input,button{width:100%;font:17px system-ui,sans-serif;padding:12px;box-sizing:border-box}
-input{border:1px solid #d9d4c8;margin-bottom:10px}button{background:#1c1b19;color:#fff;border:0;font-weight:600}
+<style>body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#10231c;color:#16211d}
+main{max-width:380px;margin:16vh auto 0;padding:28px 26px;background:#fff;border-radius:14px}h1{font:700 22px system-ui,sans-serif;margin:0 0 6px}
+p{color:#66736d;margin:0 0 18px;font-size:14px}input,button{width:100%;font:16px system-ui,sans-serif;padding:12px;box-sizing:border-box;border-radius:8px}
+input{border:1px solid #dfe5e1;margin-bottom:10px}button{background:#10231c;color:#fff;border:0;font-weight:600}
+@media(max-width:440px){main{margin:12vh 16px 0}}
 .e{color:#a3331f}</style></head><body><main><h1>Aliprogrammers Leads</h1>
-<p>Enter the access code shown in the terminal where mailapp.py is running.</p>__MSG__
+<p>Enter your access code to open the admin panel.</p>__MSG__
 <form method="post" action="/login"><input name="code" autocomplete="off" autocapitalize="none"
 autocorrect="off" spellcheck="false" placeholder="Access code" required><button>Open</button></form>
 </main></body></html>"""
