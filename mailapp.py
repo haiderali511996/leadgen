@@ -175,13 +175,14 @@ def smtp_connect(cfg):
         s = smtplib.SMTP_SSL(host, port, timeout=30, context=ctx)
     else:
         s = smtplib.SMTP(host, port, timeout=30)
-        s.ehlo()
         if mode == "starttls":
-            s.starttls(context=ctx)
             s.ehlo()
-    if mode != "none" or cfg.get("MAIL_PASSWORD"):
-        if s.has_extn("auth"):
-            s.login(cfg["MAIL_USER"], cfg["MAIL_PASSWORD"])
+            s.starttls(context=ctx)
+    s.ehlo()   # must come before asking what the server supports
+    # On an encrypted connection always sign in, so a wrong password is reported here.
+    # Only the unencrypted "none" mode may skip it, and only if the server offers no sign-in.
+    if mode != "none" or s.has_extn("auth"):
+        s.login(cfg["MAIL_USER"], cfg["MAIL_PASSWORD"])
     return s
 
 
