@@ -16,6 +16,7 @@ Files in this repo:
 - `prospects-template.csv` – the prospect list (open in Google Sheets or Excel)
 - `tracker.html` – the weekly dashboard (open in any browser)
 - `outreach.html` – builds a personal message for one prospect and opens it in WhatsApp or your email app, ready for you to send
+- `mailapp.py` – run `python3 mailapp.py` on your computer and open http://127.0.0.1:8765 to send and read email in the outreach page through your own SMTP/IMAP account. Your settings are kept in `mail.env` on your computer and are never committed
 
 Every source and tool here is free to use: no freelance marketplaces, no paid subscriptions, no ads.
 

@@ -23,6 +23,18 @@
   button:disabled { opacity:.4; cursor:not-allowed; }
   #count { font:12px system-ui,sans-serif; color:var(--muted); margin-left:auto; }
   #warn { font:13px system-ui,sans-serif; color:var(--accent); margin-top:10px; min-height:1.4em; }
+  .app { display:none; }
+  body.live .app { display:block; }
+  body.live .fileonly { display:none; }
+  h2 { font-size:17px; margin:32px 0 10px; border-bottom:2px solid var(--ink); padding-bottom:4px; }
+  #sendres, #setres { font:13px system-ui,sans-serif; margin-top:10px; white-space:pre-line; }
+  .ok { color:var(--wa); } .err { color:#a3331f; }
+  #inbox { background:var(--card); border:1px solid var(--line); font:13px system-ui,sans-serif; }
+  #inbox .m { display:grid; grid-template-columns:minmax(120px,220px) 1fr auto; gap:10px; padding:8px 10px; border-bottom:1px solid var(--line); cursor:pointer; }
+  #inbox .m:hover { background:#f3efe4; } #inbox .m.unread { font-weight:700; }
+  #inbox .m span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #reader { display:none; background:var(--card); border:1px solid var(--line); padding:14px; margin-top:10px; font:13px/1.5 system-ui,sans-serif; }
+  #reader pre { white-space:pre-wrap; font:13px/1.5 system-ui,sans-serif; margin:10px 0; max-height:320px; overflow:auto; }
   .note { margin-top:26px; padding:12px 14px; border-left:4px solid var(--accent); background:var(--card); font:13px/1.5 system-ui,sans-serif; }
 </style>
 </head>
@@ -53,12 +65,41 @@
 
   <div class="row">
     <button class="wa" id="wa">Open in WhatsApp</button>
+    <button id="send" class="app" style="display:none">Send email now</button>
     <button id="mail">Open in email</button>
     <button class="ghost" id="copy">Copy message</button>
     <button class="ghost" id="reset">Rebuild from template</button>
     <span id="count"></span>
   </div>
   <div id="warn"></div>
+  <div id="sendres"></div>
+
+  <div class="app">
+    <h2>Inbox</h2>
+    <div class="row" style="margin:0 0 10px"><button class="ghost" id="refresh">Refresh inbox</button></div>
+    <div id="inbox"><div style="padding:12px;color:var(--muted)">Set up your email account below, then refresh.</div></div>
+    <div id="reader"><b id="rsub"></b><div id="rfrom" style="color:var(--muted)"></div><pre id="rbody"></pre><button id="reply">Reply to this</button></div>
+
+    <h2>Email account settings</h2>
+    <div class="grid">
+      <label>Your name (shown to recipients) <input id="s_FROM_NAME"></label>
+      <label>Your email address <input id="s_FROM_EMAIL" type="email"></label>
+      <label>Login username (usually the same address) <input id="s_MAIL_USER" autocomplete="off"></label>
+      <label>Password or app password <input id="s_MAIL_PASSWORD" type="password" autocomplete="new-password" placeholder="leave blank to keep saved one"></label>
+      <label>SMTP host (outgoing) <input id="s_SMTP_HOST" placeholder="mail.yourdomain.com"></label>
+      <label>SMTP port <input id="s_SMTP_PORT" inputmode="numeric" placeholder="465"></label>
+      <label>SMTP security
+        <select id="s_SMTP_SECURITY"><option value="ssl">SSL/TLS (port 465)</option><option value="starttls">STARTTLS (port 587)</option><option value="none">None (not recommended)</option></select>
+      </label>
+      <label>IMAP host (incoming) <input id="s_IMAP_HOST" placeholder="mail.yourdomain.com"></label>
+      <label>IMAP port <input id="s_IMAP_PORT" inputmode="numeric" placeholder="993"></label>
+      <label>Sent folder name (optional, to keep copies) <input id="s_SENT_FOLDER" placeholder="Sent"></label>
+    </div>
+    <div class="row"><button id="savecfg">Save settings</button><button class="ghost" id="testcfg">Test connection</button></div>
+    <div id="setres"></div>
+  </div>
+
+  <div class="note fileonly">To send and receive email inside this page, run <code>python3 mailapp.py</code> on your computer and open <code>http://127.0.0.1:8765</code>.</div>
 
   <div class="note">
     <b>Before you send.</b> Use only numbers and emails the business itself has published (website, Google listing, the post itself). Send one personal message per prospect, not a bulk blast: WhatsApp restricts numbers that get reported as spam. If someone says no, do not message again.
@@ -100,7 +141,7 @@ function check(){
   $('warn').textContent = unfilled ? 'Fill in the parts still in {braces} before sending.' : (words > 90 ? 'Over 90 words: shorter messages get more replies.' : '');
 }
 ['first','company','trigger','me'].forEach(id => $(id).addEventListener('input', () => build(false)));
-['phone','email'].forEach(id => $(id).addEventListener('input', check));
+['phone','email'].forEach(id => $(id).addEventListener('input', () => check()));
 $('tpl').addEventListener('change', () => build(true));
 $('msg').addEventListener('input', () => { edited = true; check(); });
 $('reset').addEventListener('click', () => build(true));
@@ -110,6 +151,64 @@ $('copy').addEventListener('click', e => navigator.clipboard.writeText($('msg').
 try { $('me').value = localStorage.getItem('outreach-me') || ''; } catch(e){}
 $('me').addEventListener('change', () => { try { localStorage.setItem('outreach-me', $('me').value); } catch(e){} });
 build(true);
+
+// ---- Local mail app (only active when served by mailapp.py) ----
+const SK = ['FROM_NAME','FROM_EMAIL','MAIL_USER','SMTP_HOST','SMTP_PORT','SMTP_SECURITY','IMAP_HOST','IMAP_PORT','SENT_FOLDER'];
+const api = (path, body) => fetch(path, body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {})
+  .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || 'Request failed'); return j; }));
+const show = (id, text, ok) => { const el = $(id); el.textContent = text; el.className = ok ? 'ok' : 'err'; };
+let configured = false, current = null;
+const baseCheck = check;
+check = function(){ baseCheck(); $('send').disabled = $('mail').disabled || !configured; };
+function applyStatus(st){
+  configured = st.configured;
+  SK.forEach(k => { if (st[k]) $('s_'+k).value = st[k]; });
+  if (st.FROM_NAME && !$('me').value) { $('me').value = st.FROM_NAME; build(false); }
+  check();
+}
+function loadInbox(){
+  $('inbox').innerHTML = '<div style="padding:12px;color:var(--muted)">Loading…</div>';
+  api('/api/inbox').then(d => {
+    $('inbox').innerHTML = '';
+    if (!d.messages.length) $('inbox').innerHTML = '<div style="padding:12px;color:var(--muted)">Inbox is empty.</div>';
+    d.messages.forEach(m => {
+      const row = document.createElement('div'); row.className = 'm' + (m.unread ? ' unread' : '');
+      [m.from, m.subject, m.date.replace(/ [+-]\d{4}.*$/, '')].forEach(t => { const sp = document.createElement('span'); sp.textContent = t; row.appendChild(sp); });
+      row.addEventListener('click', () => api('/api/message?uid=' + encodeURIComponent(m.uid)).then(msg => {
+        current = msg; $('rsub').textContent = msg.subject; $('rfrom').textContent = msg.from + ' · ' + msg.date;
+        $('rbody').textContent = msg.body; $('reader').style.display = 'block';
+      }).catch(e => alert(e.message)));
+      $('inbox').appendChild(row);
+    });
+  }).catch(e => { $('inbox').innerHTML = ''; const d = document.createElement('div'); d.style.padding = '12px'; d.className = 'err'; d.textContent = 'Could not load inbox: ' + e.message; $('inbox').appendChild(d); });
+}
+if (location.protocol.startsWith('http')) api('/api/status').then(st => {
+  document.body.classList.add('live'); $('send').style.display = '';
+  applyStatus(st); if (st.configured && st.IMAP_HOST) loadInbox();
+}).catch(() => {});
+$('send').addEventListener('click', () => {
+  const to = $('email').value.trim();
+  if (!confirm('Send this email to ' + to + ' now?')) return;
+  $('send').disabled = true; show('sendres', 'Sending…', true);
+  api('/api/send', {to, subject: $('subject').value, body: $('msg').value})
+    .then(r => show('sendres', 'Sent to ' + r.to + (r.saved_to_sent ? ' (copy saved to Sent).' : '.'), true))
+    .catch(e => show('sendres', 'Not sent: ' + e.message, false)).finally(check);
+});
+$('savecfg').addEventListener('click', () => {
+  const body = {MAIL_PASSWORD: $('s_MAIL_PASSWORD').value}; SK.forEach(k => body[k] = $('s_'+k).value);
+  api('/api/settings', body).then(st => { $('s_MAIL_PASSWORD').value = ''; applyStatus(st); show('setres', st.configured ? 'Saved.' : 'Saved, but still missing: address, username, password or SMTP host.', st.configured); })
+    .catch(e => show('setres', 'Not saved: ' + e.message, false));
+});
+$('testcfg').addEventListener('click', () => {
+  show('setres', 'Testing…', true);
+  api('/api/test', {}).then(r => show('setres', 'SMTP: ' + r.smtp + '\nIMAP: ' + r.imap, r.smtp === 'OK')).catch(e => show('setres', e.message, false));
+});
+$('refresh').addEventListener('click', loadInbox);
+$('reply').addEventListener('click', () => {
+  if (!current) return;
+  $('email').value = current.reply_to; $('subject').value = /^re:/i.test(current.subject) ? current.subject : 'Re: ' + current.subject;
+  $('msg').value = ''; edited = true; check(); $('msg').focus(); window.scrollTo(0, 0);
+});
 </script>
 </body>
 </html>
