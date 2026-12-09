@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outreach sender</title>
+<style>
+  :root { --ink:#1c1b19; --muted:#6b675f; --line:#d9d4c8; --paper:#f6f3ec; --card:#fffdf8; --wa:#1f6f4a; --accent:#b4530a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 Georgia,"Times New Roman",serif; color:var(--ink); background:var(--paper); }
+  main { max-width:860px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:28px; margin:0 0 4px; }
+  p.sub { color:var(--muted); margin:0 0 20px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; background:var(--card); border:1px solid var(--line); padding:14px; }
+  label { display:flex; flex-direction:column; gap:4px; font:12px/1.3 system-ui,sans-serif; color:var(--muted); }
+  input, select, textarea { font:14px system-ui,sans-serif; padding:8px; border:1px solid var(--line); background:#fff; color:var(--ink); width:100%; }
+  textarea { min-height:190px; resize:vertical; line-height:1.5; }
+  .full { grid-column:1/-1; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px; }
+  button { font:600 14px system-ui,sans-serif; padding:10px 16px; border:1px solid var(--ink); background:var(--ink); color:#fff; cursor:pointer; }
+  button.wa { background:var(--wa); border-color:var(--wa); }
+  button.ghost { background:transparent; color:var(--ink); }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  #count { font:12px system-ui,sans-serif; color:var(--muted); margin-left:auto; }
+  #warn { font:13px system-ui,sans-serif; color:var(--accent); margin-top:10px; min-height:1.4em; }
+  .note { margin-top:26px; padding:12px 14px; border-left:4px solid var(--accent); background:var(--card); font:13px/1.5 system-ui,sans-serif; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Outreach sender</h1>
+  <p class="sub">Fill in one prospect, check the message, then open it in WhatsApp or your email app with one click. You press Send yourself, from your own number and address.</p>
+
+  <div class="grid">
+    <label>First name <input id="first" placeholder="Sara"></label>
+    <label>Company <input id="company" placeholder="Example Logistics"></label>
+    <label>WhatsApp number with country code <input id="phone" placeholder="+1 555 010 0199" inputmode="tel"></label>
+    <label>Email <input id="email" type="email" placeholder="sara@example.com"></label>
+    <label class="full">What you noticed (their post, job ad, or a problem on their site) <input id="trigger" placeholder="you're hiring two data-entry clerks"></label>
+    <label>Your name <input id="me" placeholder="Your name"></label>
+    <label>Message type
+      <select id="tpl">
+        <option value="manual">Manual work / hiring for admin roles</option>
+        <option value="devhire">They posted looking for a developer</option>
+        <option value="founder">Founder who needs a product built</option>
+        <option value="local">Local business: website or Google issue</option>
+        <option value="agency">Agency: white-label partner</option>
+      </select>
+    </label>
+    <label class="full">Email subject <input id="subject"></label>
+    <label class="full">Message (edit freely before sending) <textarea id="msg"></textarea></label>
+  </div>
+
+  <div class="row">
+    <button class="wa" id="wa">Open in WhatsApp</button>
+    <button id="mail">Open in email</button>
+    <button class="ghost" id="copy">Copy message</button>
+    <button class="ghost" id="reset">Rebuild from template</button>
+    <span id="count"></span>
+  </div>
+  <div id="warn"></div>
+
+  <div class="note">
+    <b>Before you send.</b> Use only numbers and emails the business itself has published (website, Google listing, the post itself). Send one personal message per prospect, not a bulk blast: WhatsApp restricts numbers that get reported as spam. If someone says no, do not message again.
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const T = {
+  manual: { s: 'Quick idea for {company}',
+    b: "Hi {first}, I noticed {trigger}. A lot of that kind of work can be automated so your team only handles the exceptions.\n\nI'm a software engineer and I build exactly this: a system that reads the incoming emails, forms or documents, does the routine part, and flags anything unusual for a person.\n\nWould a 15-minute call be useful to see if it fits {company}?\n\n{me}" },
+  devhire: { s: 'Your developer search',
+    b: "Hi {first}, I saw that {trigger}. I'm a freelance full-stack engineer (Python, React/Next.js, PHP, AI and LLM features).\n\nI can start this week and I work in weekly demos, so you always see where things stand.\n\nCan I send you two short examples of similar work?\n\n{me}" },
+  founder: { s: 'Building {company}',
+    b: "Hi {first}, I read that {trigger}. I build first versions for founders: backend, front end, and AI features where they help.\n\nIf engineering time is what's holding {company} back, I'd be glad to look at what you have and tell you honestly what it would take.\n\nDo you have 15 minutes this week?\n\n{me}" },
+  local: { s: 'Something I noticed about {company} online',
+    b: "Hi {first}, I was looking at {company} on Google and noticed {trigger}. That is probably costing you calls.\n\nI fix this for local businesses. Would you like me to send a short note on what I'd change? No charge for the note.\n\n{me}" },
+  agency: { s: 'Development work for {company} clients',
+    b: "Hi {first}, I noticed {trigger}. When one of your clients asks for a custom tool, chatbot or integration, I can build it under {company}'s brand. You keep the client and the margin.\n\nIs that something your clients ask for? If so I can send two short examples.\n\n{me}" }
+};
+function fill(str){
+  return str.replace(/\{first\}/g, $('first').value.trim() || 'there')
+            .replace(/\{company\}/g, $('company').value.trim() || 'your company')
+            .replace(/\{trigger\}/g, $('trigger').value.trim() || '{what you noticed}')
+            .replace(/\{me\}/g, $('me').value.trim() || '{your name}');
+}
+let edited = false;
+function build(force){
+  if (edited && !force) return check();
+  const t = T[$('tpl').value];
+  $('subject').value = fill(t.s); $('msg').value = fill(t.b); edited = false; check();
+}
+function check(){
+  const m = $('msg').value, digits = $('phone').value.replace(/\D/g,''), mail = $('email').value.trim();
+  const words = m.trim() ? m.trim().split(/\s+/).length : 0;
+  $('count').textContent = words + ' words';
+  const unfilled = /\{[^}]+\}/.test(m);
+  $('wa').disabled = digits.length < 8 || unfilled;
+  $('mail').disabled = !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail) || unfilled;
+  $('warn').textContent = unfilled ? 'Fill in the parts still in {braces} before sending.' : (words > 90 ? 'Over 90 words: shorter messages get more replies.' : '');
+}
+['first','company','trigger','me'].forEach(id => $(id).addEventListener('input', () => build(false)));
+['phone','email'].forEach(id => $(id).addEventListener('input', check));
+$('tpl').addEventListener('change', () => build(true));
+$('msg').addEventListener('input', () => { edited = true; check(); });
+$('reset').addEventListener('click', () => build(true));
+$('wa').addEventListener('click', () => window.open('https://wa.me/' + $('phone').value.replace(/\D/g,'') + '?text=' + encodeURIComponent($('msg').value), '_blank', 'noopener'));
+$('mail').addEventListener('click', () => { location.href = 'mailto:' + encodeURIComponent($('email').value.trim()) + '?subject=' + encodeURIComponent($('subject').value) + '&body=' + encodeURIComponent($('msg').value); });
+$('copy').addEventListener('click', e => navigator.clipboard.writeText($('msg').value).then(() => { e.target.textContent = 'Copied'; setTimeout(() => e.target.textContent = 'Copy message', 1500); }));
+try { $('me').value = localStorage.getItem('outreach-me') || ''; } catch(e){}
+$('me').addEventListener('change', () => { try { localStorage.setItem('outreach-me', $('me').value); } catch(e){} });
+build(true);
+</script>
+</body>
+</html>

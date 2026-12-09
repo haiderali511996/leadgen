@@ -15,6 +15,7 @@ Files in this repo:
 - `PLAYBOOK.md` – this document
 - `prospects-template.csv` – the prospect list (open in Google Sheets or Excel)
 - `tracker.html` – the weekly dashboard (open in any browser)
+- `outreach.html` – builds a personal message for one prospect and opens it in WhatsApp or your email app, ready for you to send
 
 Every source and tool here is free to use: no freelance marketplaces, no paid subscriptions, no ads.
 
