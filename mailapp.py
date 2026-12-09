@@ -190,7 +190,22 @@ def imap_connect(cfg):
         raise ValueError("IMAP host is not set")
     m = imaplib.IMAP4_SSL(cfg["IMAP_HOST"], int(cfg.get("IMAP_PORT") or 993),
                           ssl_context=ssl.create_default_context(), timeout=30)
-    m.login(cfg["MAIL_USER"], cfg["MAIL_PASSWORD"])
+    user, pw = cfg["MAIL_USER"], cfg["MAIL_PASSWORD"]
+    # Prefer AUTH PLAIN: it sends the password exactly as typed, with no quoting rules,
+    # so symbols and non-English characters cannot be mangled. Fall back to LOGIN.
+    if any(c.upper() == "AUTH=PLAIN" for c in m.capabilities):
+        try:
+            m.authenticate("PLAIN", lambda _: ("\0%s\0%s" % (user, pw)).encode("utf-8"))
+            return m
+        except imaplib.IMAP4.error as first:
+            if m.state != "NONAUTH":
+                raise
+            try:
+                m.login(user, pw)
+                return m
+            except (imaplib.IMAP4.error, UnicodeEncodeError):
+                raise first
+    m.login(user, pw)
     return m
 
 
