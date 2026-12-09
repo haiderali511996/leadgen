@@ -45,6 +45,7 @@ DEFAULT_CONFIG = {
     "poll_seconds": 300,
     "your_name": "",
     "company_name": "Aliprogrammers LLC",
+    "app_url": "http://127.0.0.1:8765",
     "booking_link": "",
     "alert_min_score": 7,
     "us_only": True,
@@ -330,9 +331,9 @@ def check_feeds(cfg, mailcfg, state):
         if lead.pop("alert") and lead["score"] >= cfg["alert_min_score"] and alerts < MAX_ALERTS_PER_RUN:
             contact = ", ".join(lead["phones"] + lead["emails"]) or "none in post, reply on the post"
             body = ("New lead, score %d/10 (%s)\nContact: %s\nSource: %s\nPost: %s\n\n%s\n\n%s\n\n--- Draft reply ---\n%s\n\n"
-                    "Open http://127.0.0.1:8765 to review and send."
+                    "Open %s to review and send."
                     % (lead["score"], "; ".join(lead["reasons"]), contact, lead["source"], lead["link"],
-                       lead["title"], lead["text"][:600], lead["draft"]))
+                       lead["title"], lead["text"][:600], lead["draft"], cfg["app_url"]))
             if alert(mailcfg, "New lead (%d/10): %s" % (lead["score"], lead["title"][:70]), body):
                 alerts += 1
     if fresh:
@@ -341,7 +342,7 @@ def check_feeds(cfg, mailcfg, state):
     return len(fresh), alerts
 
 
-def check_replies(mailcfg, state):
+def check_replies(mailcfg, state, app_url):
     """Alert when someone you emailed from the outreach page writes back."""
     sent = {a.lower() for a in read_json(SENT_LOG, [])}
     if not sent or not mailcfg.get("IMAP_HOST") or not mailapp.public_cfg(mailcfg)["configured"]:
@@ -356,8 +357,8 @@ def check_replies(mailcfg, state):
             seen.add(m["uid"])
             if alert(mailcfg, "REPLY from a lead: %s" % m["from"][:80],
                      "%s replied to your outreach.\nSubject: %s\nDate: %s\n\n"
-                     "Open http://127.0.0.1:8765, read it in the Inbox and take over from here."
-                     % (m["from"], m["subject"], m["date"])):
+                     "Open %s, read it in the Inbox and take over from here."
+                     % (m["from"], m["subject"], m["date"], app_url)):
                 count += 1
     except Exception as e:
         print("  reply check failed: %s" % e)
@@ -376,7 +377,7 @@ def run_once():
         for q in ALERT_QUERIES:
             print("    " + q)
     new, alerts = check_feeds(cfg, mailcfg, state)
-    replies = check_replies(mailcfg, state)
+    replies = check_replies(mailcfg, state, cfg["app_url"])
     write_json(STATE_PATH, state)
     print("  done: %d new leads, %d lead alerts, %d reply alerts" % (new, alerts, replies))
     return cfg["poll_seconds"]

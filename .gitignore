@@ -6,3 +6,4 @@ leadwatch_state.json
 sent_log.json
 *.tmp
 __pycache__/
+app_code.txt

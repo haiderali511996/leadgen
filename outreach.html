@@ -2,7 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Leads">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f6f3ec">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/manifest.json">
 <title>Aliprogrammers LLC outreach</title>
 <style>
   :root { --ink:#1c1b19; --muted:#6b675f; --line:#d9d4c8; --paper:#f6f3ec; --card:#fffdf8; --wa:#1f6f4a; --accent:#b4530a; }
@@ -40,6 +47,19 @@
   #leads .l button { padding:5px 10px; font-size:12px; }
   #reader { display:none; background:var(--card); border:1px solid var(--line); padding:14px; margin-top:10px; font:13px/1.5 system-ui,sans-serif; }
   #reader pre { white-space:pre-wrap; font:13px/1.5 system-ui,sans-serif; margin:10px 0; max-height:320px; overflow:auto; }
+  @media (max-width:640px) {
+    main { padding:calc(16px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom)); }
+    h1 { font-size:22px; }
+    input, select, textarea { font-size:16px; padding:11px 10px; }
+    .grid { grid-template-columns:1fr; padding:12px; }
+    .row > button, .row > a { flex:1 1 46%; text-align:center; padding:13px 10px; }
+    #count { flex-basis:100%; text-align:right; }
+    #leads .l .row > button, #leads .l .row > a { flex:1 1 30%; padding:11px 8px; font-size:13px; }
+    #leads .l .row > button:first-child { flex-basis:100%; }
+    #inbox .m { grid-template-columns:1fr; gap:2px; padding:10px 12px; }
+    #inbox .m span:last-child { color:var(--muted); font-size:12px; }
+    textarea { min-height:240px; }
+  }
   .note { margin-top:26px; padding:12px 14px; border-left:4px solid var(--accent); background:var(--card); font:13px/1.5 system-ui,sans-serif; }
 </style>
 </head>

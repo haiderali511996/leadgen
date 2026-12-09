@@ -4,11 +4,21 @@
 Run on your own computer:   python3 mailapp.py
 Then open:                  http://127.0.0.1:8765
 
+To use it from your iPhone on the same Wi-Fi:  python3 mailapp.py --phone
+(it prints the address to open in Safari and an access code).
+
 Sends through your own SMTP account and reads your inbox over IMAP.
 Settings (including the password) are stored only in mail.env next to
 this file. Uses the Python standard library; nothing to install.
 """
 import email
+import hmac
+import ipaddress
+import secrets
+import socket
+import struct
+import urllib.parse
+import zlib
 import email.policy
 import html
 import imaplib
@@ -21,11 +31,15 @@ import sys
 import time
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid, parseaddr
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENV_PATH = os.environ.get("MAIL_ENV", os.path.join(HERE, "mail.env"))
 PORT = int(os.environ.get("MAILAPP_PORT", "8765"))
+PHONE = "--phone" in sys.argv
+SESSIONS = set()
+FAILS = {"n": 0, "until": 0.0}
 KEYS = ["FROM_NAME", "FROM_EMAIL", "MAIL_USER", "MAIL_PASSWORD",
         "SMTP_HOST", "SMTP_PORT", "SMTP_SECURITY",
         "IMAP_HOST", "IMAP_PORT", "SENT_FOLDER"]
@@ -250,6 +264,72 @@ def test_connection(cfg):
     return res
 
 
+def access_code():
+    """Code the phone must enter once. Stored next to the settings file."""
+    path = os.path.join(os.path.dirname(ENV_PATH), "app_code.txt")
+    try:
+        with open(path, encoding="utf-8") as f:
+            code = f.read().strip()
+        if len(code) >= 8:
+            return code
+    except OSError:
+        pass
+    code = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(10))
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(code + "\n")
+    return code
+
+
+def lan_ip():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except OSError:
+        return "127.0.0.1"
+
+
+_ICON = None
+
+
+def icon_png(size=180):
+    """Home-screen icon: dark square with an orange disc. Built once, no image library."""
+    global _ICON
+    if _ICON is None:
+        c, r, rows = size / 2, size * 0.27, bytearray()
+        for y in range(size):
+            rows.append(0)
+            for x in range(size):
+                rows += b"\xb4\x53\x0a" if (x - c) ** 2 + (y - c) ** 2 < r * r else b"\x1c\x1b\x19"
+        def chunk(t, d):
+            return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+        _ICON = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+                 + chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + chunk(b"IEND", b""))
+    return _ICON
+
+
+MANIFEST = json.dumps({
+    "name": "Aliprogrammers Leads", "short_name": "Leads", "start_url": "/",
+    "display": "standalone", "background_color": "#f6f3ec", "theme_color": "#1c1b19",
+    "icons": [{"src": "/icon.png", "sizes": "180x180", "type": "image/png"}]}).encode()
+
+LOGIN_PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Leads: sign in</title>
+<link rel="apple-touch-icon" href="/icon.png">
+<style>body{margin:0;font:17px/1.5 system-ui,sans-serif;background:#f6f3ec;color:#1c1b19}
+main{max-width:360px;margin:18vh auto 0;padding:0 24px}h1{font:700 26px Georgia,serif;margin:0 0 6px}
+p{color:#6b675f;margin:0 0 18px}input,button{width:100%;font:17px system-ui,sans-serif;padding:12px;box-sizing:border-box}
+input{border:1px solid #d9d4c8;margin-bottom:10px}button{background:#1c1b19;color:#fff;border:0;font-weight:600}
+.e{color:#a3331f}</style></head><body><main><h1>Aliprogrammers Leads</h1>
+<p>Enter the access code shown in the terminal where mailapp.py is running.</p>__MSG__
+<form method="post" action="/login"><input name="code" autocomplete="off" autocapitalize="none"
+autocorrect="off" spellcheck="false" placeholder="Access code" required><button>Open</button></form>
+</main></body></html>"""
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "mailapp"
 
@@ -257,12 +337,56 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _allowed(self):
-        """Only this computer's own page may call the API."""
-        ok_hosts = {"127.0.0.1:%d" % PORT, "localhost:%d" % PORT}
-        if self.headers.get("Host") not in ok_hosts:
+        """Only this computer, or in --phone mode a device on the local network, may connect.
+        The Host must be a literal local address, which blocks DNS-rebinding web pages."""
+        host = self.headers.get("Host") or ""
+        name, _, port = host.rpartition(":")
+        if port != str(PORT):
             return False
+        if name not in ("127.0.0.1", "localhost"):
+            if not PHONE:
+                return False
+            try:
+                ip = ipaddress.ip_address(name)
+            except ValueError:
+                return False
+            if not (ip.is_private or ip.is_loopback):
+                return False
         origin = self.headers.get("Origin")
-        return origin is None or origin in {"http://" + h for h in ok_hosts}
+        return origin is None or origin == "http://" + host
+
+    def _authed(self):
+        if not PHONE or self.client_address[0] in ("127.0.0.1", "::1"):
+            return True
+        cookie = SimpleCookie(self.headers.get("Cookie") or "")
+        return "sid" in cookie and cookie["sid"].value in SESSIONS
+
+    def _raw(self, code, ctype, data, extra=()):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in extra:
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _login(self):
+        n = min(int(self.headers.get("Content-Length") or 0), 500)
+        code = urllib.parse.parse_qs(self.rfile.read(n).decode("utf-8", "replace")).get("code", [""])[0]
+        now = time.time()
+        if now >= FAILS["until"] and hmac.compare_digest(code.strip().lower().encode(), access_code().encode()):
+            FAILS["n"] = 0
+            sid = secrets.token_urlsafe(32)
+            SESSIONS.add(sid)
+            return self._raw(303, "text/plain", b"", [
+                ("Location", "/"),
+                ("Set-Cookie", "sid=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000" % sid)])
+        if now >= FAILS["until"]:
+            FAILS["n"] += 1
+            if FAILS["n"] >= 8:
+                FAILS["n"], FAILS["until"] = 0, now + 600
+        self._raw(303, "text/plain", b"", [("Location", "/?bad=1")])
 
     def _json(self, code, obj):
         data = json.dumps(obj).encode()
@@ -277,6 +401,16 @@ class Handler(BaseHTTPRequestHandler):
         if not self._allowed():
             return self._json(403, {"error": "Forbidden"})
         path, _, query = self.path.partition("?")
+        if path == "/icon.png":
+            return self._raw(200, "image/png", icon_png())
+        if path == "/manifest.json":
+            return self._raw(200, "application/manifest+json", MANIFEST)
+        if not self._authed():
+            if path.startswith("/api/"):
+                return self._json(401, {"error": "Sign in first"})
+            msg = ('<p class="e">Too many wrong codes. Wait 10 minutes.</p>' if time.time() < FAILS["until"]
+                   else '<p class="e">That code is not right.</p>' if "bad=1" in query else "")
+            return self._raw(200, "text/html; charset=utf-8", LOGIN_PAGE.replace("__MSG__", msg).encode())
         try:
             if path in ("/", "/outreach.html"):
                 with open(os.path.join(HERE, "outreach.html"), "rb") as f:
@@ -301,7 +435,13 @@ class Handler(BaseHTTPRequestHandler):
             self._json(500, {"error": str(e)})
 
     def do_POST(self):
-        if not self._allowed() or "application/json" not in (self.headers.get("Content-Type") or ""):
+        if not self._allowed():
+            return self._json(403, {"error": "Forbidden"})
+        if self.path == "/login" and PHONE:
+            return self._login()
+        if not self._authed():
+            return self._json(401, {"error": "Sign in first"})
+        if "application/json" not in (self.headers.get("Content-Type") or ""):
             return self._json(403, {"error": "Forbidden"})
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -327,8 +467,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    print("Mail app running. Open http://127.0.0.1:%d in your browser. Ctrl+C to stop." % PORT)
+    srv = ThreadingHTTPServer(("0.0.0.0" if PHONE else "127.0.0.1", PORT), Handler)
+    print("Mail app running. On this computer open http://127.0.0.1:%d  (Ctrl+C to stop)" % PORT)
+    if PHONE:
+        print("On your iPhone (same Wi-Fi) open  http://%s:%d  in Safari" % (lan_ip(), PORT))
+        print("Access code: %s" % access_code())
+        print("Then tap Share > Add to Home Screen to install it as an app.")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
