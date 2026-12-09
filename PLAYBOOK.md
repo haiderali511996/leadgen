@@ -16,6 +16,8 @@ Files in this repo:
 - `prospects-template.csv` – the prospect list (open in Google Sheets or Excel)
 - `tracker.html` – the weekly dashboard (open in any browser)
 
+Every source and tool here is free to use: no freelance marketplaces, no paid subscriptions, no ads.
+
 All lead counts below are estimates for one person working about 60–90 minutes a day. Replace them with your own numbers after two weeks of tracking.
 
 ---
@@ -26,23 +28,23 @@ Contact details come only from what people publish themselves: their profile, th
 
 | # | Place | ICP | How to find them | How to get the contact | Leads/week |
 |---|---|---|---|---|---|
-| 1 | **LinkedIn people search** | A, B | Filters: title `Founder OR COO OR "Head of Operations"`, company size 11–200, industry from the ICP, "Posted on LinkedIn" in last 30 days | Connection request with a note, then DM. Email via the company site or a finder (Hunter, Apollo free tier) | 30–50 |
+| 1 | **LinkedIn people search** | A, B | Filters: title `Founder OR COO OR "Head of Operations"`, company size 11–200, industry from the ICP, "Posted on LinkedIn" in last 30 days | Connection request with a note, then DM. Email from the company website's contact or team page | 30–50 |
 | 2 | **LinkedIn post search** | A, B | Search posts, sort by latest: `"looking for a developer"`, `"recommend a developer"`, `"anyone built" AI`, `"need help automating"` | Comment with one useful point, then DM the author | 5–10 |
 | 3 | **LinkedIn Jobs** | A | Companies advertising `data entry`, `customer support representative`, `operations assistant`, `AI automation` roles. A manual-work hire is a signal they could automate instead | Find the founder or ops lead on the company page, DM them | 15–25 |
-| 4 | **Upwork** | A, B | Saved searches: `AI automation`, `LLM`, `chatbot`, `MVP`, `SaaS`. Filter: payment verified, fewer than 15 proposals, posted in the last 24h | Proposal through the platform | 10–20 proposals |
+| 4 | **Google search for public requests** | A, B | Search with the Tools filter set to "Past week": `site:linkedin.com/posts "looking for a developer"`, `site:x.com "need a developer"`, `"request for proposal" chatbot`, `"we are looking for" "automation" freelancer OR contractor` | Open the post, reply there, then DM or use the email on their site | 5–10 |
 | 5 | **X (Twitter) advanced search** | B | `"looking for a developer" OR "need a developer" OR "technical cofounder" -filter:links`, latest tab; also `"hiring" freelance (python OR nextjs)` | Reply publicly first, then DM | 5–10 |
 | 6 | **Facebook groups** | A, C | Join 8–10 groups: agency owners, e-commerce sellers, SaaS founders, your city's business owners. Search inside each group: `developer`, `website`, `automation`, `chatbot`, `recommend` | Answer in the thread, then Messenger. Never post an ad in the group | 5–15 |
 | 7 | **Reddit** | A, B | r/forhire (`[Hiring]` posts), r/startups, r/SaaS, r/smallbusiness, r/Entrepreneur, r/automation. Search `hiring developer`, `how do I automate` | Helpful public answer, then a chat request if they ask for more | 3–8 |
 | 8 | **Product Hunt and Indie Hackers** | B | New launches by solo or non-technical founders; products with bug complaints in the comments | Founder's X or LinkedIn handle is on the launch page | 5–10 |
 | 9 | **Wellfound (AngelList) and YC "Work at a Startup"** | B | Startups of 1–10 people advertising contract or first-engineer roles | Founder is named on the listing; contact through the platform or LinkedIn | 10–15 |
-| 10 | **Funding announcements** | B | Crunchbase free tier, TechCrunch, LinkedIn search `"excited to announce" seed`. Recently funded teams hire within weeks | Founder LinkedIn DM plus email from the company site | 10–20 |
+| 10 | **Funding announcements** | B | Free startup news (TechCrunch, local tech press), LinkedIn search `"excited to announce" seed`. Recently funded teams hire within weeks | Founder LinkedIn DM plus email from the company site | 10–20 |
 | 11 | **Clutch and agency directories** | A | Marketing and design agencies with 10–50 staff and no development team. Pitch white-label development and AI builds for their clients | Contact form or the founder's LinkedIn | 15–25 |
 | 12 | **Google Maps** | C | `[service] in [city]`; pick businesses with no website, a broken one, or under 4.3 stars | Phone number and website are on the listing | 30–50 |
 | 13 | **Slack and Discord communities** | A, B | Automation communities (n8n, Make, Zapier), founder communities, operations communities. Watch the help and jobs channels | Answer in the channel, then DM | 3–6 |
 | 14 | **Hacker News monthly threads** | B | "Ask HN: Freelancer? Seeking freelancer?" and "Who is hiring?", posted on the first of each month. Post your own entry too | Email address is in each post | 3–5 a month |
 | 15 | **Events** | A, B | Meetup and Luma: AI, startup and small-business events in your city or online. Speakers and attendees are usually listed | Talk to them there or connect on LinkedIn the same day | 5–10 per event |
 
-**Where to start:** sources 1, 3, 4 and 6 for the first two weeks. Add others only once those four run as a daily habit.
+**Where to start:** sources 1, 3, 6 and 12 for the first two weeks. Add others only once those four run as a daily habit.
 
 **Daily routine (60–90 minutes):**
 
@@ -67,7 +69,7 @@ Contact details come only from what people publish themselves: their profile, th
 | ICP | A, B or C |
 | Source | Which of the 15 places |
 | Profile URL | LinkedIn, X or Facebook |
-| Email | Only if published or found through a finder |
+| Email | Only if published on their site or profile |
 | Trigger | The specific reason to contact them now |
 | Pain (their words) | A phrase copied from their post, job ad or review |
 | Score | 1–10 from section 3 |
@@ -95,12 +97,12 @@ These are profiles to search for, with the search that finds real ones. Real com
 | 10 | Property management company | Tenant requests and maintenance tickets | Google Maps reviews mentioning slow responses |
 | 11 | Online course or coaching business | Student questions and onboarding | X and Facebook creator groups |
 | 12 | B2B SaaS with fewer than 20 staff and no AI feature | Competitors are shipping AI features | Product Hunt; their changelog |
-| 13 | Non-technical founder who just raised pre-seed | Money and a deadline, no engineer | LinkedIn `"excited to announce" pre-seed`; Crunchbase |
+| 13 | Non-technical founder who just raised pre-seed | Money and a deadline, no engineer | LinkedIn `"excited to announce" pre-seed`; startup news |
 | 14 | Founder with a Bubble or no-code prototype | Has hit the limits of no-code | Indie Hackers; r/nocode; X search `outgrown bubble` |
-| 15 | Startup whose developer just left | Urgent, already has a budget | X and LinkedIn posts `our developer left`; Upwork |
+| 15 | Startup whose developer just left | Urgent, already has a budget | X and LinkedIn posts `our developer left` |
 | 16 | Accelerator cohort company | Demo day is a fixed date | Accelerator websites list each batch |
 | 17 | Design agency with no developers | Needs a white-label build partner | Clutch; Dribbble agency profiles |
-| 18 | Call-centre or support outsourcer | Wants AI voice or chat agents | Upwork `voice agent`; LinkedIn Jobs |
+| 18 | Call-centre or support outsourcer | Wants AI voice or chat agents | LinkedIn Jobs `voice agent`, `call centre` |
 | 19 | Home-services company (HVAC, roofing), 10+ staff | Missed calls and slow quotes | Google Maps; local Facebook groups |
 | 20 | Local business with no website or an old one | Clear, fast, low-cost fix | Google Maps listings with no website link |
 
@@ -112,10 +114,10 @@ Start every lead at **5**. Add 1 for each high-intent signal, subtract 1 for eac
 
 **High-intent signals (+1 each)**
 
-1. They publicly asked for help in the last 14 days (post, job ad, Upwork listing)
+1. They publicly asked for help in the last 14 days (post, job ad, group question)
 2. There is a clear trigger: funding, a developer leaving, a launch date, a bad review, hiring for manual roles
 3. You are talking to the person who decides and pays
-4. A budget is stated or evident (funded, revenue visible, has paid freelancers before)
+4. A budget is stated or evident (funded, revenue visible, has paid for outside help before)
 5. They describe a specific problem with a deadline
 
 **Red flags (−1 each)**
@@ -124,7 +126,7 @@ Start every lead at **5**. Add 1 for each high-intent signal, subtract 1 for eac
 2. Vague scope: "need an app like Uber", "AI expert needed"
 3. Wants free work, a free trial build or a long unpaid test
 4. You cannot reach the decision-maker
-5. Poor payment history, unverified payment, or the job asks you to attend client calls or interviews under someone else's name
+5. A reputation for not paying, or the job asks you to attend client calls or interviews under someone else's name
 
 **What to do with the score**
 
@@ -149,7 +151,7 @@ funding, a developer leaving, a launch date, a bad review or hiring for manual r
 with a deadline.
 
 Red flags: (1) no budget or equity only, (2) vague scope, (3) wants free work,
-(4) decision-maker unreachable, (5) poor or unverified payment history, or asks the
+(4) decision-maker unreachable, (5) a reputation for not paying, or asks the
 freelancer to pose as someone else.
 
 Return exactly:
