@@ -298,13 +298,14 @@ def check_feeds(cfg, mailcfg, state):
     leads = read_json(LEADS_PATH, [])
     known = {l["id"] for l in leads}
     baselined = set(state.setdefault("baselined", []))
-    fresh, alerts = [], 0
+    fresh, alerts, report = [], 0, []
     for feed in cfg["feeds"]:
         name = feed.get("name") or feed.get("url") or "feed"
         try:
             items = get_items(feed)
         except Exception as e:
             print("  %s: could not fetch (%s)" % (name, e))
+            report.append({"name": name, "error": str(e)[:160]})
             continue
         first_time = name not in baselined
         added = 0
@@ -326,7 +327,8 @@ def check_feeds(cfg, mailcfg, state):
                     "phones": phones[:3], "location": loc,
                     "draft": draft(it, skills, mkt, cfg), "alert": can_alert}
             known.add(lid); fresh.append(lead); added += 1
-        print("  %s: %d new" % (name, added))
+        print("  %s: %d posts in feed, %d new" % (name, len(items), added))
+        report.append({"name": name, "posts": len(items), "new": added})
         if first_time:
             baselined.add(name)
     for lead in sorted(fresh, key=lambda l: -l["score"]):
@@ -341,6 +343,7 @@ def check_feeds(cfg, mailcfg, state):
     if fresh:
         write_json(LEADS_PATH, (fresh + leads)[:MAX_LEADS_KEPT])
     state["baselined"] = sorted(baselined)
+    state["last_run"] = {"at": int(time.time()), "feeds": report}
     return len(fresh), alerts
 
 

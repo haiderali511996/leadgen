@@ -16,6 +16,7 @@ this file. Uses the Python standard library; nothing to install.
 """
 import email
 import hmac
+import threading
 import ipaddress
 import secrets
 import socket
@@ -116,9 +117,25 @@ def set_lead_status(lead_id, value):
     return {"ok": True}
 
 
+CHECK_LOCK = threading.Lock()
+
+
+def check_now():
+    """Run one watcher check right away (the background watcher keeps its own 5-minute rhythm)."""
+    if not CHECK_LOCK.acquire(blocking=False):
+        raise ValueError("A check is already running")
+    try:
+        import leadwatch
+        leadwatch.run_once()
+    finally:
+        CHECK_LOCK.release()
+    return get_watcher()
+
+
 def get_watcher():
     c = _read_json(WATCH_CFG, {})
-    return {"your_name": c.get("your_name", ""), "company_name": c.get("company_name", "Aliprogrammers LLC"),
+    state = _read_json(os.path.join(os.path.dirname(WATCH_CFG), "leadwatch_state.json"), {})
+    return {"status": state.get("last_run"),"your_name": c.get("your_name", ""), "company_name": c.get("company_name", "Aliprogrammers LLC"),
             "booking_link": c.get("booking_link", ""),
             "feeds": [f.get("url", "") for f in c.get("feeds", []) if f.get("url")]}
 
@@ -490,6 +507,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, public_cfg(save_cfg(body)))
             elif self.path == "/api/watcher":
                 self._json(200, set_watcher(body))
+            elif self.path == "/api/check":
+                self._json(200, check_now())
             elif self.path == "/api/lead":
                 self._json(200, set_lead_status(body.get("id", ""), body.get("status", "")))
             elif self.path == "/api/test":

@@ -101,7 +101,8 @@
 
   <div class="app">
     <h2>New leads</h2>
-    <div class="row" style="margin:0 0 10px"><button class="ghost" id="refleads">Refresh leads</button><span id="leadnote" style="font:12px system-ui,sans-serif;color:var(--muted)"></span></div>
+    <div class="row" style="margin:0 0 10px"><button id="checknow">Check for leads now</button><button class="ghost" id="refleads">Refresh list</button><span id="leadnote" style="font:12px system-ui,sans-serif;color:var(--muted)"></span></div>
+    <div id="watchstatus" style="font:12px/1.6 system-ui,sans-serif;color:var(--muted);margin:0 0 10px;white-space:pre-line"></div>
     <div id="leads"></div>
 
     <h2>Inbox</h2>
@@ -269,14 +270,30 @@ function loadLeads(){
   }).catch(e => { $('leadnote').textContent = 'Could not load leads: ' + e.message; });
 }
 $('refleads').addEventListener('click', loadLeads);
-function applyWatcher(w){ ['your_name','company_name','booking_link'].forEach(k => $('w_'+k).value = w[k] || ''); $('w_feeds').value = (w.feeds || []).join('\n'); }
+$('checknow').addEventListener('click', () => {
+  $('checknow').disabled = true; $('watchstatus').className = ''; $('watchstatus').textContent = 'Checking all feeds…';
+  api('/api/check', {}).then(w => { showStatus(w); loadLeads(); })
+    .catch(e => { $('watchstatus').className = 'err'; $('watchstatus').textContent = 'Check failed: ' + e.message; })
+    .finally(() => { $('checknow').disabled = false; });
+});
+function showStatus(w){
+  const st = w.status, n = (w.feeds || []).length, box = $('watchstatus');
+  if (!n) { box.textContent = 'No feeds added yet, so there is nothing to check. Add your Google Alerts feed addresses under "Lead watcher settings" below.'; box.className = 'err'; return; }
+  box.className = '';
+  if (!st) { box.textContent = n + ' feed(s) saved. No check has run yet; tap "Check for leads now".'; return; }
+  const lines = ['Last check: ' + new Date(st.at * 1000).toLocaleString() + ' · checks run every 5 minutes'];
+  (st.feeds || []).forEach(f => lines.push(f.error ? f.name + ': could not be read (' + f.error + ')' : f.name + ': ' + f.posts + ' posts in feed, ' + f.new + ' new'));
+  if ((st.feeds || []).length && st.feeds.every(f => !f.error && !f.posts)) lines.push('The feeds are empty. Google has not found matching posts yet; new alerts often take hours to fill.');
+  box.textContent = lines.join('\n');
+}
+function applyWatcher(w){ showStatus(w); ['your_name','company_name','booking_link'].forEach(k => $('w_'+k).value = w[k] || ''); $('w_feeds').value = (w.feeds || []).join('\n'); }
 $('savewatch').addEventListener('click', () => {
   api('/api/watcher', {your_name: $('w_your_name').value, company_name: $('w_company_name').value, booking_link: $('w_booking_link').value, feeds: $('w_feeds').value.split('\n')})
     .then(w => { applyWatcher(w); show('watchres', 'Saved. New feeds are picked up at the next 5-minute check.', true); })
     .catch(e => show('watchres', 'Not saved: ' + e.message, false));
 });
 if (location.protocol.startsWith('http')) api('/api/watcher').then(applyWatcher).catch(() => {});
-if (location.protocol.startsWith('http')) { loadLeads(); setInterval(loadLeads, 60000); }
+if (location.protocol.startsWith('http')) { loadLeads(); setInterval(() => { loadLeads(); api('/api/watcher').then(showStatus).catch(() => {}); }, 60000); }
 $('reply').addEventListener('click', () => {
   if (!current) return;
   $('email').value = current.reply_to; $('subject').value = /^re:/i.test(current.subject) ? current.subject : 'Re: ' + current.subject;
