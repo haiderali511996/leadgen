@@ -1,11 +1,12 @@
 name: Deploy to AWS
 
-# Runs when you press "Run workflow" on the Actions tab, or when app files change on main.
+# Runs automatically whenever app files are pushed to main or to a claude/ working branch.
+# You can also press "Run workflow" on the Actions tab.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ["mailapp.py", "leadwatch.py", "outreach.html", "deploy/**"]
+    branches: [main, "claude/**"]
+    paths: ["mailapp.py", "leadwatch.py", "outreach.html", "deploy/**", ".github/workflows/deploy.yml"]
 
 permissions:
   contents: read
