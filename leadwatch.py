@@ -12,10 +12,11 @@ Run on your own computer, next to mailapp.py:
 It never contacts anyone by itself. Drafts wait in the outreach page
 (http://127.0.0.1:8765) for you to review and send.
 
-Sources are RSS/Atom feeds and the Hacker News search API, set in
-leadwatch.json (created on first run). To cover LinkedIn, X, Facebook and
-Instagram posts, create Google Alerts with "Deliver to: RSS feed" and add
-each feed URL to the "feeds" list.
+It looks for United States business owners on LinkedIn and Facebook asking
+for development or marketing help. Sources are Google Alerts RSS feeds:
+create alerts with Region "United States" and "Deliver to: RSS feed", then
+add each feed URL to "feeds" in leadwatch.json (created on first run).
+Run it once with no feeds to see suggested alert searches.
 """
 import hashlib
 import html
@@ -45,20 +46,62 @@ DEFAULT_CONFIG = {
     "your_name": "",
     "booking_link": "",
     "alert_min_score": 7,
-    "skills": ["python", "django", "fastapi", "flask", "javascript", "typescript", "react",
-               "next.js", "nextjs", "node", "vue", "php", "laravel", "wordpress",
-               "llm", "openai", "claude", "chatbot", "ai agent", "generative ai", "rag",
-               "automation", "scraping", "api", "seo", "digital marketing", "mvp", "saas"],
-    "feeds": [
-        {"name": "Reddit r/forhire", "type": "rss",
-         "url": "https://www.reddit.com/r/forhire/new/.rss", "must_contain": ["[hiring]"]},
-        {"name": "Reddit r/jobbit", "type": "rss",
-         "url": "https://www.reddit.com/r/jobbit/new/.rss", "must_contain": ["[hiring]"]},
-        {"name": "Hacker News", "type": "hn", "query": "SEEKING FREELANCER"}
-    ]
+    "us_only": True,
+    "alert_unknown_location": False,
+    "skills": ["python", "django", "fastapi", "javascript", "typescript", "react", "next.js",
+               "nextjs", "node", "php", "laravel", "wordpress", "shopify", "website", "web app",
+               "web developer", "web design", "mobile app", "software", "e-commerce", "ecommerce",
+               "llm", "openai", "chatbot", "ai agent", "generative ai", "automation", "api",
+               "mvp", "saas", "crm"],
+    "marketing": ["seo", "digital marketing", "marketing", "social media", "google ads",
+                  "facebook ads", "ppc", "lead generation", "email marketing",
+                  "content marketing", "google business profile", "local seo"],
+    "feeds": []
 }
 
-HIRING = ["[hiring]", "looking for a developer", "looking for a freelance", "need a developer",
+ALERT_QUERIES = [
+    'site:linkedin.com/posts "looking for a web developer"',
+    'site:linkedin.com/posts "looking for a developer" "my business"',
+    'site:linkedin.com/posts "need a website" OR "need a new website"',
+    'site:linkedin.com/posts "looking for a marketing agency" OR "looking for a marketer"',
+    'site:linkedin.com/posts "recommend" "SEO" OR "web developer" OR "marketing agency"',
+    'site:facebook.com "looking for a web developer" OR "need a website"',
+    'site:facebook.com "looking for someone" "marketing" OR "SEO" OR "social media"',
+    'site:facebook.com "can anyone recommend" "web developer" OR "marketing"',
+]
+US_STATES = ("alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|"
+             "georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|"
+             "massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|"
+             "new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|"
+             "oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|"
+             "texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming")
+US_CITIES = ("los angeles|chicago|houston|phoenix|philadelphia|san antonio|san diego|dallas|"
+             "austin|san jose|san francisco|seattle|denver|boston|atlanta|miami|las vegas|"
+             "portland|nashville|detroit|charlotte|orlando|tampa|minneapolis|brooklyn|nyc")
+US_RE = re.compile(r"\b(usa|u\.s\.a?\.?|united states|us[- ]based|us only|stateside|"
+                   r"(?:e|c|m|p)[sd]t|eastern time|pacific time|central time|%s|%s)\b"
+                   % (US_STATES, US_CITIES), re.I)
+US_ST_RE = re.compile(r",\s?(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|"
+                      r"MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|"
+                      r"WV|WI|WY|DC)\b")
+FOREIGN_RE = re.compile(r"(£|€|₹|\+44|\+91|\+92|\+61|\+971|\b(uk|united kingdom|london|india|"
+                        r"pakistan|australia|canada|toronto|dubai|uae|nigeria|germany|europe|"
+                        r"philippines|bangladesh|singapore|ireland)\b)", re.I)
+PHONE_RE = re.compile(r"(?<![\d.])(?:\+?1[\s.-]?)?\(?([2-9]\d{2})\)?[\s.-]?([2-9]\d{2})[\s.-]?(\d{4})(?![\d.])")
+
+
+def location(text):
+    """Return 'us', 'foreign' or 'unknown' from signals in the post text."""
+    if PHONE_RE.search(text) or US_RE.search(text) or US_ST_RE.search(text):
+        return "us"
+    return "foreign" if FOREIGN_RE.search(text) else "unknown"
+
+
+HIRING = ["looking for a web developer", "looking for a marketer", "looking for a marketing",
+          "looking for an agency", "need a website", "need a new website", "need a marketing",
+          "need help with my website", "need help with marketing", "can anyone recommend",
+          "any recommendations for", "does anyone know a", "looking for someone who can",
+          "looking for an seo", "need an seo", "need someone to manage", "[hiring]", "looking for a developer", "looking for a freelance", "need a developer",
           "seeking freelancer", "hire a developer", "looking to hire", "need someone to build",
           "need help building", "looking for someone to", "recommend a developer", "contractor"]
 URGENT = ["asap", "urgent", "this week", "deadline", "immediately", "start now", "right away"]
@@ -172,9 +215,22 @@ def score(item, cfg):
     for s in cfg["skills"]:
         if re.search(r"(?<![a-z0-9])" + re.escape(s.lower()) + r"(?![a-z0-9])", blob):
             skills.append(s)
-    emails = [e for e in dict.fromkeys(EMAIL_RE.findall(item["title"] + " " + item["text"]))
+    mkt = [m for m in cfg.get("marketing", [])
+           if re.search(r"(?<![a-z0-9])" + re.escape(m.lower()) + r"(?![a-z0-9])", blob)]
+    raw = item["title"] + " " + item["text"]
+    emails = [e for e in dict.fromkeys(EMAIL_RE.findall(raw))
               if not e.lower().endswith((".png", ".jpg", ".gif"))]
+    phones = list(dict.fromkeys("+1" + "".join(m) for m in PHONE_RE.findall(raw)))
+    loc = location(raw)
     reasons, n = [], 5
+    if loc == "us":
+        n += 1; reasons.append("US")
+    elif loc == "unknown":
+        reasons.append("location unknown")
+    if mkt:
+        n += 1; reasons.append("marketing: " + ", ".join(mkt[:3]))
+    if phones:
+        n += 1; reasons.append("phone in post")
     if has(HIRING):
         n += 1; reasons.append("asks for help")
     if skills:
@@ -191,22 +247,28 @@ def score(item, cfg):
         n -= 2; reasons.append("no pay")
     if has(NOT_FREELANCE):
         n -= 2; reasons.append("not open to freelancers")
-    if not skills:
+    if not skills and not mkt:
         n -= 1; reasons.append("no skill match")
-    return max(1, min(10, n)), reasons, skills, emails
+    return max(1, min(10, n)), reasons, skills, emails, phones, mkt, loc
 
 
-def draft(item, skills, cfg):
+def draft(item, skills, mkt, cfg):
     topic = item["title"][:80].rstrip(" .") or "your post"
-    stack = ", ".join(skills[:3]) if skills else "web development and AI"
-    lines = ['Hi, I saw your post "%s".' % topic,
-             "",
-             "I'm a software engineer and I work with %s day to day. "
-             "I can start this week, and I share progress in short weekly demos so you always "
-             "see where things stand." % stack,
-             "",
-             "Could you tell me a bit more about what you need built and by when? "
-             "I can then send you examples of similar work and a clear estimate."]
+    if mkt and not skills:
+        who = ("I'm a senior software engineer who also runs SEO and digital marketing for "
+               "small businesses, so I handle both the technical side and the campaigns "
+               "(%s)." % ", ".join(mkt[:3]))
+        ask = ("Could you tell me what result you're after (more calls, more bookings, more "
+               "online sales) and what you've tried so far? I'll reply with what I'd change "
+               "first and what it would cost.")
+    else:
+        stack = ", ".join((skills + mkt)[:3]) if skills else "web development"
+        who = ("I'm a senior software engineer and this is the kind of work I do every day "
+               "(%s). I can start this week, and I share progress in short weekly demos so "
+               "you always see where things stand." % stack)
+        ask = ("Could you tell me a bit more about what you need built and by when? "
+               "I'll reply with examples of similar work and a clear estimate.")
+    lines = ['Hi, I saw your post: "%s".' % topic, "", who, "", ask]
     if cfg.get("booking_link"):
         lines += ["", "If a quick call is easier, you can pick a time here: %s" % cfg["booking_link"]]
     lines += ["", cfg.get("your_name") or "{your name}"]
@@ -246,20 +308,26 @@ def check_feeds(cfg, mailcfg, state):
             blob = (it["title"] + " " + it["text"]).lower()
             if feed.get("must_contain") and not any(w.lower() in blob for w in feed["must_contain"]):
                 continue
-            n, reasons, skills, emails = score(it, cfg)
+            n, reasons, skills, emails, phones, mkt, loc = score(it, cfg)
+            if cfg.get("us_only") and loc == "foreign":
+                continue
+            can_alert = not first_time and (loc == "us" or not cfg.get("us_only")
+                                            or cfg.get("alert_unknown_location"))
             lead = {"id": lid, "source": name, "title": it["title"][:200], "text": it["text"][:1500],
                     "link": it["link"], "published": it["published"], "found": int(time.time()),
                     "score": n, "reasons": reasons, "emails": emails[:3],
-                    "draft": draft(it, skills, cfg), "alert": not first_time}
+                    "phones": phones[:3], "location": loc,
+                    "draft": draft(it, skills, mkt, cfg), "alert": can_alert}
             known.add(lid); fresh.append(lead); added += 1
         print("  %s: %d new" % (name, added))
         if first_time:
             baselined.add(name)
     for lead in sorted(fresh, key=lambda l: -l["score"]):
         if lead.pop("alert") and lead["score"] >= cfg["alert_min_score"] and alerts < MAX_ALERTS_PER_RUN:
-            body = ("New lead, score %d/10 (%s)\nSource: %s\nPost: %s\n\n%s\n\n%s\n\n--- Draft reply ---\n%s\n\n"
+            contact = ", ".join(lead["phones"] + lead["emails"]) or "none in post, reply on the post"
+            body = ("New lead, score %d/10 (%s)\nContact: %s\nSource: %s\nPost: %s\n\n%s\n\n%s\n\n--- Draft reply ---\n%s\n\n"
                     "Open http://127.0.0.1:8765 to review and send."
-                    % (lead["score"], "; ".join(lead["reasons"]), lead["source"], lead["link"],
+                    % (lead["score"], "; ".join(lead["reasons"]), contact, lead["source"], lead["link"],
                        lead["title"], lead["text"][:600], lead["draft"]))
             if alert(mailcfg, "New lead (%d/10): %s" % (lead["score"], lead["title"][:70]), body):
                 alerts += 1
@@ -297,6 +365,12 @@ def run_once():
     cfg, mailcfg = load_config(), mailapp.load_cfg()
     state = read_json(STATE_PATH, {})
     print(time.strftime("%Y-%m-%d %H:%M:%S"), "checking %d feeds" % len(cfg["feeds"]))
+    if not cfg["feeds"]:
+        print("  No feeds yet. Create Google Alerts (google.com/alerts, Region: United States,\n"
+              "  How often: As-it-happens, Deliver to: RSS feed) for searches like these, then\n"
+              "  add each feed URL to \"feeds\" in leadwatch.json:")
+        for q in ALERT_QUERIES:
+            print("    " + q)
     new, alerts = check_feeds(cfg, mailcfg, state)
     replies = check_replies(mailcfg, state)
     write_json(STATE_PATH, state)

@@ -224,9 +224,10 @@ function loadLeads(){
       c.appendChild(el('div', l.source + ' · ' + (l.reasons || []).join('; '), 'meta'));
       c.appendChild(el('div', l.text, 'txt'));
       const row = el('div', null, 'row');
-      const use = el('button', l.emails && l.emails.length ? 'Use draft (email ' + l.emails[0] + ')' : 'Use draft');
+      const ph = (l.phones && l.phones[0]) || '', em = (l.emails && l.emails[0]) || '';
+      const use = el('button', ph ? 'Use draft → WhatsApp ' + ph : em ? 'Use draft → email ' + em : 'Use draft (no contact in post)');
       use.addEventListener('click', () => {
-        $('email').value = (l.emails && l.emails[0]) || ''; $('trigger').value = l.title;
+        $('email').value = em; $('phone').value = ph; $('trigger').value = l.title;
         $('subject').value = 'Your post: ' + l.title.slice(0, 60); $('msg').value = l.draft.replace('{your name}', $('me').value.trim() || '{your name}');
         edited = true; check(); window.scrollTo(0, 0);
       });
