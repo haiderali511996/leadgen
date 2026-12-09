@@ -17,20 +17,11 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 command -v python3 >/dev/null || { apt-get update -y; apt-get install -y python3; }
-command -v caddy   >/dev/null || { apt-get update -y; apt-get install -y caddy; }
 
 id leadgen >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologin leadgen
 install -d -m 755 "$APP" "$APP/app"
 install -d -m 700 -o leadgen -g leadgen "$APP/data"
 install -m 644 "$SRC/mailapp.py" "$SRC/leadwatch.py" "$SRC/outreach.html" "$APP/app/"
-
-cat > /etc/caddy/Caddyfile <<CADDY
-$DOMAIN {
-	encode gzip
-	header Strict-Transport-Security "max-age=31536000"
-	reverse_proxy 127.0.0.1:8765
-}
-CADDY
 
 unit() {  # unit <name> <description> <script>
 cat > "/etc/systemd/system/$1.service" <<UNIT
@@ -65,9 +56,92 @@ unit leadgen-app   "Lead app (web page, email)"        mailapp.py
 unit leadgen-watch "Lead watcher (checks feeds)"       leadwatch.py
 
 systemctl daemon-reload
-systemctl enable --now leadgen-app leadgen-watch caddy
+systemctl enable --now leadgen-app leadgen-watch
 systemctl restart leadgen-app leadgen-watch
-systemctl reload caddy || systemctl restart caddy
+sleep 3
+if ! systemctl is-active --quiet leadgen-app; then
+  echo "The app did not start. Its last log lines:" >&2
+  journalctl -u leadgen-app -n 20 --no-pager >&2 || true
+  exit 1
+fi
+
+# ---- HTTPS front end -------------------------------------------------------
+# Uses whatever web server this machine already has, and never edits other sites.
+port_owner() { ss -ltnpH "sport = :$1" 2>/dev/null | grep -o 'users:(("[^"]*' | head -1 | cut -d'"' -f2; }
+
+if command -v nginx >/dev/null; then
+  echo "Found nginx: adding a site for $DOMAIN"
+  if [ -d /etc/nginx/sites-available ] && [ -d /etc/nginx/sites-enabled ]; then
+    CONF=/etc/nginx/sites-available/leadgen.conf
+    LINK=/etc/nginx/sites-enabled/leadgen.conf
+  else
+    CONF=/etc/nginx/conf.d/leadgen.conf
+    LINK=
+  fi
+  if [ ! -f "$CONF" ]; then
+    cat > "$CONF" <<NGINX
+server {
+    listen 80;
+    server_name $DOMAIN;
+    location / {
+        proxy_pass http://127.0.0.1:8765;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+}
+NGINX
+    [ -z "$LINK" ] || ln -sf "$CONF" "$LINK"
+    if ! nginx -t; then
+      rm -f "$CONF" "$LINK"
+      echo "nginx rejected the configuration, so the new site was removed again. Nothing else was changed." >&2
+      exit 1
+    fi
+    systemctl reload nginx
+  fi
+  command -v certbot >/dev/null || { apt-get update -y; apt-get install -y certbot python3-certbot-nginx; }
+  if ! certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos \
+       --register-unsafely-without-email --redirect; then
+    echo "Could not get an HTTPS certificate for $DOMAIN." >&2
+    echo "Check that its DNS A record points at this server and that ports 80 and 443 are open, then run the deploy again." >&2
+    exit 1
+  fi
+elif command -v apache2 >/dev/null; then
+  echo "This server runs Apache. The app is running on 127.0.0.1:8765, but this script does not edit Apache." >&2
+  echo "Add a virtual host for $DOMAIN that proxies to http://127.0.0.1:8765 and has HTTPS." >&2
+  exit 1
+else
+  if ! command -v caddy >/dev/null; then
+    for port in 80 443; do
+      owner="$(port_owner "$port")"
+      if [ -n "$owner" ]; then
+        echo "Port $port is already used by '$owner', so no web server was installed." >&2
+        echo "The app is running on 127.0.0.1:8765. Point that program at it for $DOMAIN, with HTTPS." >&2
+        exit 1
+      fi
+    done
+    apt-get update -y
+    apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl gnupg
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
+      | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
+      > /etc/apt/sources.list.d/caddy-stable.list
+    apt-get update -y
+    apt-get install -y caddy
+    : > /etc/caddy/Caddyfile        # fresh install: drop the package's sample site
+  fi
+  if ! grep -q "^$DOMAIN {" /etc/caddy/Caddyfile 2>/dev/null; then
+    cat >> /etc/caddy/Caddyfile <<CADDY
+
+$DOMAIN {
+	encode gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:8765
+}
+CADDY
+  fi
+  systemctl enable --now caddy
+  systemctl reload caddy || systemctl restart caddy
+fi
 
 echo "Deployed. Open https://$DOMAIN"
 echo "To see your access code, run on the server:  sudo cat $APP/data/app_code.txt"
