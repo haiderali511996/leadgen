@@ -1,0 +1,45 @@
+name: Deploy to AWS
+
+# Runs when you press "Run workflow" on the Actions tab, or when app files change on main.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["mailapp.py", "leadwatch.py", "outreach.html", "deploy/**"]
+
+permissions:
+  contents: read
+
+concurrency: deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy the app to the server and install it
+        env:
+          SSH_KEY: ${{ secrets.AWS_SSH_KEY }}
+          HOST: ${{ secrets.AWS_HOST }}
+          SSH_USER: ${{ secrets.AWS_USER }}
+          APP_DOMAIN: ${{ secrets.APP_DOMAIN }}
+        run: |
+          set -euo pipefail
+          for v in SSH_KEY HOST SSH_USER APP_DOMAIN; do
+            [ -n "${!v}" ] || { echo "Repository secret for $v is missing"; exit 1; }
+          done
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          OPTS="-i $HOME/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          tar czf /tmp/leadgen.tgz mailapp.py leadwatch.py outreach.html deploy/setup.sh
+          scp $OPTS /tmp/leadgen.tgz "$SSH_USER@$HOST:/tmp/leadgen.tgz"
+          ssh $OPTS "$SSH_USER@$HOST" APP_DOMAIN="$APP_DOMAIN" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          rm -rf /tmp/leadgen-src && mkdir /tmp/leadgen-src
+          tar xzf /tmp/leadgen.tgz -C /tmp/leadgen-src
+          sudo bash /tmp/leadgen-src/deploy/setup.sh "$APP_DOMAIN" /tmp/leadgen-src
+          rm -rf /tmp/leadgen-src /tmp/leadgen.tgz
+          REMOTE
+          rm -f ~/.ssh/deploy_key

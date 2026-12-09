@@ -134,6 +134,8 @@ def load_config():
         print("Created leadwatch.json. Edit it to add your name, booking link and feeds.")
     cfg = dict(DEFAULT_CONFIG)
     cfg.update(read_json(CONFIG_PATH, {}))
+    if os.environ.get("APP_URL"):
+        cfg["app_url"] = os.environ["APP_URL"]
     cfg["poll_seconds"] = max(300, int(cfg.get("poll_seconds") or 300))
     return cfg
 

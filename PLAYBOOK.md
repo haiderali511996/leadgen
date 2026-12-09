@@ -18,6 +18,7 @@ Files in this repo:
 - `outreach.html` – builds a personal message for one prospect and opens it in WhatsApp or your email app, ready for you to send
 - `mailapp.py` – run `python3 mailapp.py` on your computer and open http://127.0.0.1:8765 to send and read email in the outreach page through your own SMTP/IMAP account. Your settings are kept in `mail.env` on your computer and are never committed. Run `python3 mailapp.py --phone` to use it from your iPhone on the same Wi-Fi and add it to the home screen
 - `leadwatch.py` – run `python3 leadwatch.py` to check Google Alerts feeds every 5 minutes for US business owners on LinkedIn and Facebook asking for development or marketing help. It scores each post, pulls any phone number or email from it, writes a draft reply and emails you an alert. A phone number routes to WhatsApp and an email to your mail account; you press send
+- `deploy/setup.sh` and `.github/workflows/deploy.yml` – install the app on an Ubuntu server (AWS EC2) with HTTPS, so it works from your phone on mobile data. The server login is stored as GitHub repository secrets
 
 Every source and tool here is free to use: no freelance marketplaces, no paid subscriptions, no ads.
 

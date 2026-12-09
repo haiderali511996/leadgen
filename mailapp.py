@@ -7,6 +7,9 @@ Then open:                  http://127.0.0.1:8765
 To use it from your iPhone on the same Wi-Fi:  python3 mailapp.py --phone
 (it prints the address to open in Safari and an access code).
 
+On a server (see deploy/): set APP_HOST=your.domain and put an HTTPS
+reverse proxy in front. Every visitor must then enter the access code.
+
 Sends through your own SMTP account and reads your inbox over IMAP.
 Settings (including the password) are stored only in mail.env next to
 this file. Uses the Python standard library; nothing to install.
@@ -38,6 +41,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ENV_PATH = os.environ.get("MAIL_ENV", os.path.join(HERE, "mail.env"))
 PORT = int(os.environ.get("MAILAPP_PORT", "8765"))
 PHONE = "--phone" in sys.argv
+APP_HOST = os.environ.get("APP_HOST", "").strip().lower()   # set on a public server
+AUTH = PHONE or bool(APP_HOST)
+WATCH_CFG = os.path.join(os.environ.get("LEADWATCH_DIR", HERE), "leadwatch.json")
 SESSIONS = set()
 FAILS = {"n": 0, "until": 0.0}
 KEYS = ["FROM_NAME", "FROM_EMAIL", "MAIL_USER", "MAIL_PASSWORD",
@@ -108,6 +114,32 @@ def set_lead_status(lead_id, value):
     status[str(lead_id)[:32]] = value
     _write_json(LEAD_STATUS_PATH, status)
     return {"ok": True}
+
+
+def get_watcher():
+    c = _read_json(WATCH_CFG, {})
+    return {"your_name": c.get("your_name", ""), "company_name": c.get("company_name", "Aliprogrammers LLC"),
+            "booking_link": c.get("booking_link", ""),
+            "feeds": [f.get("url", "") for f in c.get("feeds", []) if f.get("url")]}
+
+
+def set_watcher(new):
+    urls = [u.strip() for u in new.get("feeds", []) if isinstance(u, str) and u.strip()]
+    if len(urls) > 30:
+        raise ValueError("At most 30 feeds")
+    for u in urls:
+        if not re.fullmatch(r"https://[^\s\"<>]{4,600}", u):
+            raise ValueError("Each feed must be an https:// address: %s" % u[:60])
+    link = str(new.get("booking_link", "")).strip()
+    if link and not re.fullmatch(r"https://[^\s\"<>]{4,300}", link):
+        raise ValueError("Booking link must be an https:// address")
+    c = _read_json(WATCH_CFG, {})
+    c["your_name"] = str(new.get("your_name", "")).strip()[:80]
+    c["company_name"] = str(new.get("company_name", "")).strip()[:80]
+    c["booking_link"] = link
+    c["feeds"] = [{"name": "Alert %d" % (i + 1), "type": "rss", "url": u} for i, u in enumerate(urls)]
+    _write_json(WATCH_CFG, c)
+    return get_watcher()
 
 
 def public_cfg(cfg):
@@ -340,6 +372,9 @@ class Handler(BaseHTTPRequestHandler):
         """Only this computer, or in --phone mode a device on the local network, may connect.
         The Host must be a literal local address, which blocks DNS-rebinding web pages."""
         host = self.headers.get("Host") or ""
+        if APP_HOST:
+            origin = self.headers.get("Origin")
+            return host.lower() == APP_HOST and (origin is None or origin == "https://" + APP_HOST)
         name, _, port = host.rpartition(":")
         if port != str(PORT):
             return False
@@ -356,7 +391,7 @@ class Handler(BaseHTTPRequestHandler):
         return origin is None or origin == "http://" + host
 
     def _authed(self):
-        if not PHONE or self.client_address[0] in ("127.0.0.1", "::1"):
+        if not AUTH or (not APP_HOST and self.client_address[0] in ("127.0.0.1", "::1")):
             return True
         cookie = SimpleCookie(self.headers.get("Cookie") or "")
         return "sid" in cookie and cookie["sid"].value in SESSIONS
@@ -381,7 +416,8 @@ class Handler(BaseHTTPRequestHandler):
             SESSIONS.add(sid)
             return self._raw(303, "text/plain", b"", [
                 ("Location", "/"),
-                ("Set-Cookie", "sid=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000" % sid)])
+                ("Set-Cookie", "sid=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000%s"
+                 % (sid, "; Secure" if APP_HOST else ""))])
         if now >= FAILS["until"]:
             FAILS["n"] += 1
             if FAILS["n"] >= 8:
@@ -422,6 +458,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(data)
             elif path == "/api/status":
                 self._json(200, public_cfg(load_cfg()))
+            elif path == "/api/watcher":
+                self._json(200, get_watcher())
             elif path == "/api/leads":
                 self._json(200, {"leads": list_leads()})
             elif path == "/api/inbox":
@@ -437,7 +475,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._allowed():
             return self._json(403, {"error": "Forbidden"})
-        if self.path == "/login" and PHONE:
+        if self.path == "/login" and AUTH:
             return self._login()
         if not self._authed():
             return self._json(401, {"error": "Sign in first"})
@@ -450,6 +488,8 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(n) or b"{}")
             if self.path == "/api/settings":
                 self._json(200, public_cfg(save_cfg(body)))
+            elif self.path == "/api/watcher":
+                self._json(200, set_watcher(body))
             elif self.path == "/api/lead":
                 self._json(200, set_lead_status(body.get("id", ""), body.get("status", "")))
             elif self.path == "/api/test":
@@ -469,6 +509,9 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     srv = ThreadingHTTPServer(("0.0.0.0" if PHONE else "127.0.0.1", PORT), Handler)
     print("Mail app running. On this computer open http://127.0.0.1:%d  (Ctrl+C to stop)" % PORT)
+    if APP_HOST:
+        access_code()
+        print("Server mode for https://%s (access code is in app_code.txt next to mail.env)" % APP_HOST)
     if PHONE:
         print("On your iPhone (same Wi-Fi) open  http://%s:%d  in Safari" % (lan_ip(), PORT))
         print("Access code: %s" % access_code())

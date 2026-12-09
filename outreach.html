@@ -109,6 +109,16 @@
     <div id="inbox"><div style="padding:12px;color:var(--muted)">Set up your email account below, then refresh.</div></div>
     <div id="reader"><b id="rsub"></b><div id="rfrom" style="color:var(--muted)"></div><pre id="rbody"></pre><button id="reply">Reply to this</button></div>
 
+    <h2>Lead watcher settings</h2>
+    <div class="grid">
+      <label>Your name (signs the drafts) <input id="w_your_name"></label>
+      <label>Company name <input id="w_company_name"></label>
+      <label class="full">Booking link (Calendly or Google Calendar, optional) <input id="w_booking_link" placeholder="https://"></label>
+      <label class="full">Google Alerts feed addresses, one per line <textarea id="w_feeds" style="min-height:110px" placeholder="https://www.google.com/alerts/feeds/..." autocapitalize="none" spellcheck="false"></textarea></label>
+    </div>
+    <div class="row"><button id="savewatch">Save watcher settings</button></div>
+    <div id="watchres" style="font:13px system-ui,sans-serif;margin-top:10px"></div>
+
     <h2>Email account settings</h2>
     <div class="grid">
       <label>Your name (shown to recipients) <input id="s_FROM_NAME"></label>
@@ -259,6 +269,13 @@ function loadLeads(){
   }).catch(e => { $('leadnote').textContent = 'Could not load leads: ' + e.message; });
 }
 $('refleads').addEventListener('click', loadLeads);
+function applyWatcher(w){ ['your_name','company_name','booking_link'].forEach(k => $('w_'+k).value = w[k] || ''); $('w_feeds').value = (w.feeds || []).join('\n'); }
+$('savewatch').addEventListener('click', () => {
+  api('/api/watcher', {your_name: $('w_your_name').value, company_name: $('w_company_name').value, booking_link: $('w_booking_link').value, feeds: $('w_feeds').value.split('\n')})
+    .then(w => { applyWatcher(w); show('watchres', 'Saved. New feeds are picked up at the next 5-minute check.', true); })
+    .catch(e => show('watchres', 'Not saved: ' + e.message, false));
+});
+if (location.protocol.startsWith('http')) api('/api/watcher').then(applyWatcher).catch(() => {});
 if (location.protocol.startsWith('http')) { loadLeads(); setInterval(loadLeads, 60000); }
 $('reply').addEventListener('click', () => {
   if (!current) return;
