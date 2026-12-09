@@ -36,6 +36,7 @@
   h2 { font-size:17px; margin:32px 0 10px; border-bottom:2px solid var(--ink); padding-bottom:4px; }
   #sendres, #setres { font:13px system-ui,sans-serif; margin-top:10px; white-space:pre-line; }
   .ok { color:var(--wa); } .err { color:#a3331f; }
+  #watchstatus { color:var(--muted); } #watchstatus.err { color:#a3331f; font-weight:600; }
   #inbox { background:var(--card); border:1px solid var(--line); font:13px system-ui,sans-serif; }
   #inbox .m { display:grid; grid-template-columns:minmax(120px,220px) 1fr auto; gap:10px; padding:8px 10px; border-bottom:1px solid var(--line); cursor:pointer; }
   #inbox .m:hover { background:#f3efe4; } #inbox .m.unread { font-weight:700; }
@@ -102,7 +103,7 @@
   <div class="app">
     <h2>New leads</h2>
     <div class="row" style="margin:0 0 10px"><button id="checknow">Check for leads now</button><button class="ghost" id="refleads">Refresh list</button><span id="leadnote" style="font:12px system-ui,sans-serif;color:var(--muted)"></span></div>
-    <div id="watchstatus" style="font:12px/1.6 system-ui,sans-serif;color:var(--muted);margin:0 0 10px;white-space:pre-line"></div>
+    <div id="watchstatus" style="font:13px/1.6 system-ui,sans-serif;margin:0 0 10px;white-space:pre-line"></div>
     <div id="leads"></div>
 
     <h2>Inbox</h2>
@@ -248,7 +249,7 @@ function el(tag, text, cls){ const e = document.createElement(tag); if (text != 
 function loadLeads(){
   api('/api/leads').then(d => {
     const box = $('leads'); box.innerHTML = '';
-    $('leadnote').textContent = d.leads.length ? d.leads.length + ' waiting, best first' : 'None yet. Run python3 leadwatch.py to start collecting.';
+    $('leadnote').textContent = d.leads.length ? d.leads.length + ' waiting, best first' : 'No leads yet.';
     d.leads.forEach(l => {
       const c = el('div', null, 'l');
       const head = el('div'); head.appendChild(el('b', l.score + '/10', 'sc')); head.appendChild(el('b', l.title)); c.appendChild(head);
