@@ -212,6 +212,37 @@ def get_items(feed):
     return parse_feed(fetch(feed["url"]))
 
 
+# A post is an advert when the writer offers a service, and a lead when they ask for one.
+SELLER_RE = re.compile(
+    r"\b(if|do|does|did) (you|u|your (business|company|brand)|anyone|any one)\b[^.!?]{0,60}\b(need|needs|want|wants|looking)\b"
+    r"|\b(need|want|looking for|searching for)\b[^.!?]{0,70}\?"          # "Need a website?"
+    r"|\b(we|i|our team|our agency) (can |will |also )?(build|create|design|develop|make|offer|provide|deliver|specialize|specialise|help (you|businesses|brands|companies|clients))\b"
+    r"|\b(we|i) (are|am|'m|'re) (a |an )?(web|website|software|app|seo|freelance|full[- ]stack|digital|marketing|wordpress|shopify)\b"
+    r"|\b(i'?ll|we'?ll|i will|we will) (build|create|design|develop|make|run|manage|handle|get you)\b"
+    r"|\b(our|my) (services|agency|team|portfolio|packages|pricing|clients|work speaks)\b"
+    r"|\b(dm|inbox|message|text|call|contact|whatsapp|email) (me|us)\b[^.!?]{0,40}\b(for (a|an|your|more|details|info|pricing|quote)|to get|today|now)\b"
+    r"|\b(ran|run|done|built|managed|handled) for you\b"
+    r"|\b(hire (me|us)|available for (hire|work|projects|new)|open for (work|projects)|taking (on )?(new )?clients|accepting (new )?clients)\b"
+    r"|\b(free (quote|consultation|audit|demo|mockup)|get (a|your) (free|custom) |starting (at|from) [$€£]|affordable|packages? (start|from)|limited slots|special offer|discount)\b"
+    r"|\b(grow|scale|boost|skyrocket|transform) your (business|brand|sales|revenue|online presence)\b"
+    r"|\b(years?|yrs) of experience\b|\bcheck (out )?(my|our) (portfolio|work|website)\b", re.I)
+BUYER_RE = re.compile(
+    r"\b(i|we|my (company|business|boss|client|friend|wife|husband|brother|sister|mom|dad|team|nonprofit|church)|our (company|business|team|nonprofit|church))"
+    r"( am| are|'m|'re|’m|’re| is)?( currently| really| urgently| also| still| just)? (need|needs|looking for|in need of|searching for|seeking|hiring|want to hire|wants to hire|trying to find|on the hunt for)\b"
+    r"|\b(can|could|does|do|will) (anyone|any one|anybody|someone|somebody|y'?all|you guys) (recommend|know|suggest|refer|help me find)\b"
+    r"|\b(any|looking for|need|seeking) (recommendations?|referrals?|suggestions?)\b"
+    r"|\b(who|whom) (do|would|can) (you|y'?all) (recommend|use|suggest)\b"
+    r"|\b(need|needed|looking for|seeking|want)\b[^.!?]{0,60}\bfor (my|our)\b"
+    r"|\b(dm|message|text|call|email) me if you (build|do|can|are|have|offer|know)\b"
+    r"|\biso\b|\bin search of\b|\bplease recommend\b|\bwho (built|made|designed|does) your\b", re.I)
+
+
+def post_kind(text):
+    """'seller' = someone advertising their services, 'buyer' = someone asking, 'mixed', or 'unclear'."""
+    sells, buys = bool(SELLER_RE.search(text)), bool(BUYER_RE.search(text))
+    return "mixed" if sells and buys else "seller" if sells else "buyer" if buys else "unclear"
+
+
 def score(item, cfg):
     blob = (item["title"] + " " + item["text"]).lower()
     has = lambda words: [w for w in words if w in blob]
@@ -235,8 +266,15 @@ def score(item, cfg):
         n += 1; reasons.append("marketing: " + ", ".join(mkt[:3]))
     if phones:
         n += 1; reasons.append("phone in post")
-    if has(HIRING):
-        n += 1; reasons.append("asks for help")
+    kind = post_kind(raw)
+    if kind == "buyer":
+        n += 2; reasons.append("is asking for help")
+    elif kind == "unclear" and has(HIRING):
+        n += 1; reasons.append("may be asking for help")
+    elif kind == "mixed":
+        n -= 2; reasons.append("may be an advert")
+    elif kind == "seller":
+        n -= 5; reasons.append("advert: the writer is offering services")
     if skills:
         n += 2 if len(skills) >= 2 else 1; reasons.append("matches: " + ", ".join(skills[:5]))
     if re.search(r"[$€£]\s?\d|\bbudget\b|\bper hour\b|/hr\b", blob):
@@ -253,7 +291,20 @@ def score(item, cfg):
         n -= 2; reasons.append("not open to freelancers")
     if not skills and not mkt:
         n -= 1; reasons.append("no skill match")
+    if kind == "seller":
+        loc = "seller"          # callers drop these, like posts from outside the US
     return max(1, min(10, n)), reasons, skills, emails, phones, mkt, loc
+
+
+def rescore_stored(leads, cfg):
+    """Apply the current rules to leads already saved, so rule fixes clean up the list."""
+    kept = []
+    for lead in leads:
+        n, reasons, _, emails, phones, _, loc = score({"title": lead["title"], "text": lead["text"]}, cfg)
+        if loc == "seller" or (cfg.get("us_only") and loc == "foreign"):
+            continue
+        kept.append(dict(lead, score=n, reasons=reasons, emails=emails[:3], phones=phones[:3]))
+    return kept
 
 
 def draft(item, skills, mkt, cfg):
@@ -295,7 +346,9 @@ def alert(mailcfg, subject, body):
 
 
 def check_feeds(cfg, mailcfg, state):
-    leads = read_json(LEADS_PATH, [])
+    before = read_json(LEADS_PATH, [])
+    leads = rescore_stored(before, cfg)
+    skipped = 0
     known = {l["id"] for l in leads}
     baselined = set(state.setdefault("baselined", []))
     fresh, alerts, report = [], 0, []
@@ -317,7 +370,8 @@ def check_feeds(cfg, mailcfg, state):
             if feed.get("must_contain") and not any(w.lower() in blob for w in feed["must_contain"]):
                 continue
             n, reasons, skills, emails, phones, mkt, loc = score(it, cfg)
-            if cfg.get("us_only") and loc == "foreign":
+            if loc == "seller" or (cfg.get("us_only") and loc == "foreign"):
+                skipped += 1
                 continue
             can_alert = not first_time and (loc == "us" or not cfg.get("us_only")
                                             or cfg.get("alert_unknown_location"))
@@ -331,6 +385,8 @@ def check_feeds(cfg, mailcfg, state):
         report.append({"name": name, "posts": len(items), "new": added})
         if first_time:
             baselined.add(name)
+    if skipped:
+        print("  skipped %d adverts or non-US posts" % skipped)
     for lead in sorted(fresh, key=lambda l: -l["score"]):
         if lead.pop("alert") and lead["score"] >= cfg["alert_min_score"] and alerts < MAX_ALERTS_PER_RUN:
             contact = ", ".join(lead["phones"] + lead["emails"]) or "none in post, reply on the post"
@@ -340,7 +396,7 @@ def check_feeds(cfg, mailcfg, state):
                        lead["title"], lead["text"][:600], lead["draft"], cfg["app_url"]))
             if alert(mailcfg, "New lead (%d/10): %s" % (lead["score"], lead["title"][:70]), body):
                 alerts += 1
-    if fresh:
+    if fresh or leads != before:
         write_json(LEADS_PATH, (fresh + leads)[:MAX_LEADS_KEPT])
     state["baselined"] = sorted(baselined)
     state["last_run"] = {"at": int(time.time()), "feeds": report}
