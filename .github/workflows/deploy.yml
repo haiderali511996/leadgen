@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, "claude/**"]
-    paths: ["mailapp.py", "leadwatch.py", "outreach.html", "deploy/**", ".github/workflows/deploy.yml"]
+    paths: ["mailapp.py", "leadwatch.py", "outreach.html", "tracker.html", "deploy/**", ".github/workflows/deploy.yml"]
 
 permissions:
   contents: read
@@ -36,7 +36,7 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           OPTS="-i $HOME/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
-          tar czf /tmp/leadgen.tgz mailapp.py leadwatch.py outreach.html deploy/setup.sh
+          tar czf /tmp/leadgen.tgz mailapp.py leadwatch.py outreach.html tracker.html deploy/setup.sh
           scp $OPTS /tmp/leadgen.tgz "$SSH_USER@$HOST:/tmp/leadgen.tgz"
           ssh $OPTS "$SSH_USER@$HOST" APP_DOMAIN="$APP_DOMAIN" 'bash -s' <<'REMOTE'
           set -euo pipefail

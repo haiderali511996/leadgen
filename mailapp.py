@@ -488,6 +488,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
+            elif path in ("/tracker", "/tracker.html"):
+                with open(os.path.join(HERE, "tracker.html"), "rb") as f:
+                    self._raw(200, "text/html; charset=utf-8", f.read())
             elif path == "/api/status":
                 self._json(200, public_cfg(load_cfg()))
             elif path == "/api/watcher":
