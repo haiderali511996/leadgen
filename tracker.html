@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lead-gen tracker</title>
+<style>
+  :root { --ink:#1c1b19; --muted:#6b675f; --line:#d9d4c8; --paper:#f6f3ec; --card:#fffdf8; --good:#1f6f4a; --bad:#a3331f; --accent:#b4530a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 Georgia, "Times New Roman", serif; color:var(--ink); background:var(--paper); }
+  main { max-width:1080px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:28px; margin:0 0 4px; letter-spacing:-.01em; }
+  h2 { font-size:17px; margin:32px 0 10px; border-bottom:2px solid var(--ink); padding-bottom:4px; }
+  p.sub { color:var(--muted); margin:0 0 20px; }
+  form { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; background:var(--card); border:1px solid var(--line); padding:14px; }
+  label { display:flex; flex-direction:column; font:12px/1.3 system-ui,sans-serif; color:var(--muted); gap:4px; }
+  input, select { font:14px system-ui,sans-serif; padding:7px 8px; border:1px solid var(--line); background:#fff; color:var(--ink); min-width:0; }
+  button { font:600 13px system-ui,sans-serif; padding:8px 14px; border:1px solid var(--ink); background:var(--ink); color:#fff; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--ink); }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .wrap { overflow-x:auto; background:var(--card); border:1px solid var(--line); }
+  table { border-collapse:collapse; width:100%; font:13px system-ui,sans-serif; }
+  th, td { padding:8px 10px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align:left; }
+  th { font-weight:600; color:var(--muted); font-size:12px; }
+  td.verdict { text-align:left; font-weight:600; }
+  .good { color:var(--good); } .bad { color:var(--bad); } .wait { color:var(--muted); font-weight:400; }
+  .del { background:none; border:0; color:var(--bad); padding:0 4px; font-size:15px; }
+  .empty { padding:18px; color:var(--muted); font:14px system-ui,sans-serif; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .tile { background:var(--card); border:1px solid var(--line); padding:12px 14px; }
+  .tile b { display:block; font-size:24px; }
+  .tile span { font:12px system-ui,sans-serif; color:var(--muted); }
+  #best { margin-top:12px; padding:12px 14px; border-left:4px solid var(--accent); background:var(--card); font:14px system-ui,sans-serif; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Lead-gen tracker</h1>
+  <p class="sub">One row per channel per week. Data stays in this browser; use Export to back it up or paste it into the weekly review prompt.</p>
+
+  <form id="f">
+    <label>Week starting <input type="date" name="week" required></label>
+    <label>Channel
+      <select name="channel">
+        <option>LinkedIn</option><option>Upwork</option><option>Cold email</option><option>Facebook</option>
+        <option>X / Twitter</option><option>Reddit</option><option>Google Maps</option><option>Other</option>
+      </select>
+    </label>
+    <label>Messages sent <input type="number" name="sent" min="0" value="0" required></label>
+    <label>Replies <input type="number" name="replies" min="0" value="0" required></label>
+    <label>Calls booked <input type="number" name="calls" min="0" value="0" required></label>
+    <label>Deals won <input type="number" name="deals" min="0" value="0" required></label>
+    <label>Revenue ($) <input type="number" name="revenue" min="0" step="any" value="0" required></label>
+    <label>Money spent ($) <input type="number" name="cost" min="0" step="any" value="0" required></label>
+    <label>Hours spent <input type="number" name="hours" min="0" step="any" value="0" required></label>
+    <label>&nbsp;<button type="submit">Add row</button></label>
+  </form>
+  <div class="actions">
+    <label>Value of one hour of your time ($) <input type="number" id="rate" min="0" step="any" value="25" style="width:110px"></label>
+    <button class="ghost" id="exp" type="button">Export CSV</button>
+    <button class="ghost" id="copy" type="button">Copy table for review prompt</button>
+    <label class="ghost" style="flex-direction:row;align-items:center;gap:6px">Import CSV <input type="file" id="imp" accept=".csv"></label>
+  </div>
+
+  <h2>Totals</h2>
+  <div class="tiles" id="tiles"></div>
+
+  <h2>By channel</h2>
+  <div class="wrap"><table id="byc"></table></div>
+  <div id="best"></div>
+
+  <h2>Weekly rows</h2>
+  <div class="wrap"><table id="rows"></table></div>
+</main>
+<script>
+const KEY = 'leadgen-tracker-v1';
+const COLS = ['week','channel','sent','replies','calls','deals','revenue','cost','hours'];
+const NUM = COLS.slice(2);
+let mem = [];
+function load(){ try { return JSON.parse(localStorage.getItem(KEY)) || mem; } catch(e){ return mem; } }
+function save(d){ mem = d; try { localStorage.setItem(KEY, JSON.stringify(d)); } catch(e){} }
+const pct = (a,b) => b ? (100*a/b).toFixed(1)+'%' : '–';
+const money = n => isFinite(n) ? '$'+n.toFixed(n<100?2:0) : '–';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function sum(rows){ const t={}; NUM.forEach(k => t[k] = rows.reduce((s,r)=>s+(+r[k]||0),0)); return t; }
+function cpl(t, rate){ return t.replies ? (t.cost + t.hours*rate)/t.replies : NaN; }
+
+function verdict(t){
+  if (t.sent < 50) return ['wait','Not enough data ('+t.sent+'/50 sent)'];
+  if (t.replies/t.sent < 0.05) return ['bad','Fix targeting or first line'];
+  if (t.replies && t.calls/t.replies < 0.15) return ['bad','Replies but few calls: make the ask smaller'];
+  return ['good','Working: keep or increase'];
+}
+
+function render(){
+  const data = load(), rate = +document.getElementById('rate').value || 0, T = sum(data);
+  document.getElementById('tiles').innerHTML = [
+    [T.sent,'Messages sent'],[pct(T.replies,T.sent),'Reply rate'],[T.calls,'Calls booked'],
+    [pct(T.calls,T.replies),'Reply → call'],[T.deals,'Deals won'],[money(cpl(T,rate)),'Cost per lead'],
+    [money(T.revenue),'Revenue'],[T.hours ? money(T.revenue/T.hours) : '–','Revenue per hour']
+  ].map(([v,l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('');
+
+  const groups = {};
+  data.forEach(r => (groups[r.channel] = groups[r.channel] || []).push(r));
+  const stats = Object.entries(groups).map(([c,rows]) => ({c, t:sum(rows)}));
+  document.getElementById('byc').innerHTML = stats.length ?
+    '<tr><th>Channel</th><th>Verdict</th><th>Sent</th><th>Reply rate</th><th>Calls</th><th>Calls / hour</th><th>Deals</th><th>Cost per lead</th><th>Revenue / hour</th></tr>' +
+    stats.map(({c,t}) => { const [cls,txt] = verdict(t); return `<tr><td>${esc(c)}</td><td class="verdict ${cls}">${txt}</td><td>${t.sent}</td><td>${pct(t.replies,t.sent)}</td><td>${t.calls}</td><td>${t.hours?(t.calls/t.hours).toFixed(2):'–'}</td><td>${t.deals}</td><td>${money(cpl(t,rate))}</td><td>${t.hours?money(t.revenue/t.hours):'–'}</td></tr>`; }).join('')
+    : '<tr><td class="empty">No rows yet. Add your first week above.</td></tr>';
+
+  const ok = stats.filter(s => s.t.sent >= 50 && s.t.hours > 0);
+  const best = document.getElementById('best');
+  if (!ok.length) best.textContent = 'Double-down pick: none yet. A channel needs 50 messages sent and hours logged before it can be judged.';
+  else {
+    const byRev = ok.some(s => s.t.revenue > 0);
+    ok.sort((a,b) => byRev ? b.t.revenue/b.t.hours - a.t.revenue/a.t.hours : b.t.calls/b.t.hours - a.t.calls/a.t.hours);
+    best.textContent = 'Double-down pick: ' + ok[0].c + ' (highest ' + (byRev ? 'revenue' : 'booked calls') + ' per hour spent).' +
+      (ok.length > 1 ? ' Take time from: ' + ok[ok.length-1].c + '.' : '');
+  }
+
+  const sorted = data.map((r,i) => ({r,i})).sort((a,b) => b.r.week.localeCompare(a.r.week));
+  document.getElementById('rows').innerHTML = sorted.length ?
+    '<tr><th>Week</th><th>Channel</th><th>Sent</th><th>Replies</th><th>Calls</th><th>Deals</th><th>Revenue</th><th>Spent</th><th>Hours</th><th></th></tr>' +
+    sorted.map(({r,i}) => `<tr><td>${esc(r.week)}</td><td>${esc(r.channel)}</td>${NUM.map(k=>`<td>${+r[k]||0}</td>`).join('')}<td><button class="del" data-i="${i}" title="Delete row">×</button></td></tr>`).join('')
+    : '<tr><td class="empty">Nothing logged yet.</td></tr>';
+}
+
+function toCSV(){ return [COLS.join(',')].concat(load().map(r => COLS.map(k => String(r[k]).replace(/,/g,' ')).join(','))).join('\n'); }
+
+document.getElementById('f').addEventListener('submit', e => {
+  e.preventDefault();
+  const fd = new FormData(e.target), row = {};
+  COLS.forEach(k => row[k] = NUM.includes(k) ? +fd.get(k) || 0 : fd.get(k));
+  save(load().concat(row)); render();
+});
+document.getElementById('rows').addEventListener('click', e => {
+  if (!e.target.dataset.i) return;
+  const d = load(); d.splice(+e.target.dataset.i, 1); save(d); render();
+});
+document.getElementById('rate').addEventListener('input', render);
+document.getElementById('exp').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([toCSV()], {type:'text/csv'}));
+  a.download = 'leadgen-tracker.csv'; a.click();
+});
+document.getElementById('copy').addEventListener('click', e => {
+  navigator.clipboard.writeText(toCSV()).then(() => { e.target.textContent = 'Copied'; setTimeout(() => e.target.textContent = 'Copy table for review prompt', 1500); });
+});
+document.getElementById('imp').addEventListener('change', e => {
+  const file = e.target.files[0]; if (!file) return;
+  file.text().then(txt => {
+    const lines = txt.trim().split(/\r?\n/).slice(1);
+    const rows = lines.map(l => { const v = l.split(','), r = {}; COLS.forEach((k,i) => r[k] = NUM.includes(k) ? +v[i] || 0 : (v[i] || '')); return r; }).filter(r => r.week);
+    save(load().concat(rows)); render(); e.target.value = '';
+  });
+});
+document.querySelector('[name=week]').valueAsDate = new Date();
+render();
+</script>
+</body>
+</html>
