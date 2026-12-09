@@ -29,6 +29,10 @@ PORT = int(os.environ.get("MAILAPP_PORT", "8765"))
 KEYS = ["FROM_NAME", "FROM_EMAIL", "MAIL_USER", "MAIL_PASSWORD",
         "SMTP_HOST", "SMTP_PORT", "SMTP_SECURITY",
         "IMAP_HOST", "IMAP_PORT", "SENT_FOLDER"]
+DATA = os.environ.get("LEADWATCH_DIR", HERE)
+LEADS_PATH = os.path.join(DATA, "leads.json")
+LEAD_STATUS_PATH = os.path.join(DATA, "lead_status.json")
+SENT_LOG = os.path.join(DATA, "sent_log.json")
 DEFAULTS = {"SMTP_PORT": "465", "SMTP_SECURITY": "ssl", "IMAP_PORT": "993"}
 
 
@@ -59,6 +63,37 @@ def save_cfg(new):
             if cfg.get(k):
                 f.write(f"{k}={cfg[k]}\n")
     return cfg
+
+
+def _read_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def _write_json(path, obj):
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(obj, f)
+    os.replace(path + ".tmp", path)
+
+
+def list_leads():
+    status = _read_json(LEAD_STATUS_PATH, {})
+    leads = [dict(l, status=status.get(l["id"], "new")) for l in _read_json(LEADS_PATH, [])]
+    leads = [l for l in leads if l["status"] == "new"]
+    leads.sort(key=lambda l: (-l.get("score", 0), -l.get("found", 0)))
+    return leads[:60]
+
+
+def set_lead_status(lead_id, value):
+    if value not in ("new", "done", "skipped"):
+        raise ValueError("Bad status")
+    status = _read_json(LEAD_STATUS_PATH, {})
+    status[str(lead_id)[:32]] = value
+    _write_json(LEAD_STATUS_PATH, status)
+    return {"ok": True}
 
 
 def public_cfg(cfg):
@@ -96,13 +131,13 @@ def imap_connect(cfg):
     return m
 
 
-def send_mail(cfg, to, subject, body):
+def send_mail(cfg, to, subject, body, allow_braces=False):
     name, addr = parseaddr(to)
     if not re.fullmatch(r"[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+", addr or ""):
         raise ValueError("Recipient address is not valid")
     if not subject.strip() or not body.strip():
         raise ValueError("Subject and message are required")
-    if re.search(r"\{[^}]+\}", body):
+    if not allow_braces and re.search(r"\{[^}]+\}", body):
         raise ValueError("The message still has unfilled {placeholders}")
     msg = EmailMessage()
     msg["From"] = formataddr((cfg.get("FROM_NAME", ""), cfg["FROM_EMAIL"]))
@@ -119,6 +154,10 @@ def send_mail(cfg, to, subject, body):
             s.quit()
         except Exception:
             pass
+    if addr.lower() != cfg["FROM_EMAIL"].lower():
+        log = _read_json(SENT_LOG, [])
+        if addr.lower() not in log:
+            _write_json(SENT_LOG, log + [addr.lower()])
     saved = False
     if cfg.get("SENT_FOLDER") and cfg.get("IMAP_HOST"):
         try:
@@ -249,6 +288,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(data)
             elif path == "/api/status":
                 self._json(200, public_cfg(load_cfg()))
+            elif path == "/api/leads":
+                self._json(200, {"leads": list_leads()})
             elif path == "/api/inbox":
                 self._json(200, {"messages": list_inbox(load_cfg())})
             elif path == "/api/message":
@@ -269,6 +310,8 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(n) or b"{}")
             if self.path == "/api/settings":
                 self._json(200, public_cfg(save_cfg(body)))
+            elif self.path == "/api/lead":
+                self._json(200, set_lead_status(body.get("id", ""), body.get("status", "")))
             elif self.path == "/api/test":
                 self._json(200, test_connection(load_cfg()))
             elif self.path == "/api/send":

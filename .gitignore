@@ -1,2 +1,8 @@
 mail.env
+leadwatch.json
+leads.json
+lead_status.json
+leadwatch_state.json
+sent_log.json
+*.tmp
 __pycache__/
