@@ -247,6 +247,7 @@
       <div class="grid">
         <label>Your name (signs the drafts) <input id="w_your_name"></label>
         <label>Company name <input id="w_company_name"></label>
+        <label>Your website (added under your name) <input id="w_website" placeholder="yourcompany.com" autocapitalize="none"></label>
         <label class="full">Booking link (Calendly or Google Calendar, optional) <input id="w_booking_link" placeholder="https://"></label>
         <label class="full">Google Alerts feed addresses, one per line <textarea id="w_feeds" style="min-height:160px" placeholder="https://www.google.com/alerts/feeds/..." autocapitalize="none" spellcheck="false"></textarea></label>
       </div>
@@ -525,9 +526,9 @@ function applyWatcher(w){
   else if (w.auto_email_leads || w.auto_email_businesses) lines.push('Automatic email is on. Sent today: ' + (au.day === new Date().toLocaleDateString('en-CA') ? au.count || 0 : 0) + ' of ' + (w.auto_daily_cap || 15) + '.');
   (au.log || []).slice(0, 8).forEach(x => lines.push(new Date(x.at * 1000).toLocaleString() + ' · ' + x.to + ' · ' + (x.error ? 'FAILED: ' + x.error : x.title)));
   $('autolog').textContent = lines.join('\n');
-  showStatus(w); ['your_name','company_name','booking_link'].forEach(k => $('w_'+k).value = w[k] || ''); $('w_feeds').value = (w.feeds || []).join('\n'); }
+  showStatus(w); ['your_name','company_name','booking_link','website'].forEach(k => $('w_'+k).value = w[k] || ''); $('w_feeds').value = (w.feeds || []).join('\n'); }
 $('savewatch').addEventListener('click', () => {
-  api('/api/watcher', {your_name: $('w_your_name').value, company_name: $('w_company_name').value, booking_link: $('w_booking_link').value, feeds: $('w_feeds').value.split('\n'),
+  api('/api/watcher', {your_name: $('w_your_name').value, company_name: $('w_company_name').value, booking_link: $('w_booking_link').value, website: $('w_website').value, feeds: $('w_feeds').value.split('\n'),
     auto_email_leads: $('w_auto_leads').checked, auto_email_businesses: $('w_auto_biz').checked, auto_daily_cap: $('w_auto_cap').value, postal_address: $('w_postal').value,
     sources: [...document.querySelectorAll('#w_sources input:checked')].map(c => c.value)})
     .then(w => { applyWatcher(w); show('watchres', 'Saved. Changes apply at the next 5-minute check.', true); })

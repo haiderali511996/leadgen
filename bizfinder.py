@@ -244,6 +244,8 @@ def _sign(cfg):
     out = [cfg.get("your_name") or "{your name}"]
     if cfg.get("company_name"):
         out.append(cfg["company_name"])
+    if cfg.get("website"):
+        out.append(cfg["website"])
     return out
 
 

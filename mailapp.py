@@ -144,7 +144,7 @@ def get_watcher():
     c = _read_json(WATCH_CFG, {})
     state = _read_json(os.path.join(os.path.dirname(WATCH_CFG), "leadwatch_state.json"), {})
     return {"status": state.get("last_run"),"your_name": c.get("your_name", ""), "company_name": c.get("company_name", "Aliprogrammers LLC"),
-            "booking_link": c.get("booking_link", ""),
+            "booking_link": c.get("booking_link", ""), "website": c.get("website", ""),
             "feeds": [f.get("url", "") for f in c.get("feeds", []) if f.get("url")],
             "sources": [s for s in c.get("sources", []) if isinstance(s, str)],
             "auto_email_leads": bool(c.get("auto_email_leads")), "auto_email_businesses": bool(c.get("auto_email_businesses")),
@@ -167,6 +167,10 @@ def set_watcher(new):
     c["your_name"] = str(new.get("your_name", "")).strip()[:80]
     c["company_name"] = str(new.get("company_name", "")).strip()[:80]
     c["booking_link"] = link
+    site = re.sub(r"^https?://", "", str(new.get("website", "")).strip(), flags=re.I).strip("/")
+    if site and not re.fullmatch(r"[A-Za-z0-9.-]{3,80}\.[A-Za-z]{2,12}(/[^\s\"<>]{0,80})?", site):
+        raise ValueError("Website should look like yourcompany.com")
+    c["website"] = site
     c["feeds"] = [{"name": "Alert %d" % (i + 1), "type": "rss", "url": u} for i, u in enumerate(urls)]
     if "auto_daily_cap" in new:
         addr = re.sub(r"\s+", " ", str(new.get("postal_address", ""))).strip()[:200]
@@ -645,7 +649,8 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(200, bizfinder.search(body.get("place", ""), body.get("category", ""),
                                                      {"your_name": w.get("your_name", ""),
                                                       "company_name": w.get("company_name", "Aliprogrammers LLC"),
-                                                      "booking_link": w.get("booking_link", "")}))
+                                                      "booking_link": w.get("booking_link", ""),
+                                                      "website": w.get("website", "")}))
                 finally:
                     BIZ_LOCK.release()
             elif self.path == "/api/biz/status":

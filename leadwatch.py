@@ -47,6 +47,7 @@ DEFAULT_CONFIG = {
     "company_name": "Aliprogrammers LLC",
     "app_url": "http://127.0.0.1:8765",
     "booking_link": "",
+    "website": "",
     "alert_min_score": 7,
     "us_only": True,
     "alert_unknown_location": False,
@@ -465,6 +466,8 @@ def _sign(cfg):
     out = [cfg.get("your_name") or "{your name}"]
     if cfg.get("company_name"):
         out.append(cfg["company_name"])
+    if cfg.get("website"):
+        out.append(cfg["website"])
     return out
 
 
