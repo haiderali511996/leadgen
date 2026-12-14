@@ -147,6 +147,9 @@ def get_watcher():
             "booking_link": c.get("booking_link", ""),
             "feeds": [f.get("url", "") for f in c.get("feeds", []) if f.get("url")],
             "sources": [s for s in c.get("sources", []) if isinstance(s, str)],
+            "auto_email_leads": bool(c.get("auto_email_leads")), "auto_email_businesses": bool(c.get("auto_email_businesses")),
+            "auto_daily_cap": int(c.get("auto_daily_cap") or 15), "postal_address": c.get("postal_address", ""),
+            "auto": state.get("auto") or {},
             "source_list": _source_list()}
 
 
@@ -165,6 +168,18 @@ def set_watcher(new):
     c["company_name"] = str(new.get("company_name", "")).strip()[:80]
     c["booking_link"] = link
     c["feeds"] = [{"name": "Alert %d" % (i + 1), "type": "rss", "url": u} for i, u in enumerate(urls)]
+    if "auto_daily_cap" in new:
+        addr = re.sub(r"\s+", " ", str(new.get("postal_address", ""))).strip()[:200]
+        on_l, on_b = bool(new.get("auto_email_leads")), bool(new.get("auto_email_businesses"))
+        if (on_l or on_b) and (len(addr) < 10 or not c["your_name"]):
+            raise ValueError("Automatic email needs your name and your business postal address")
+        try:
+            cap = int(new.get("auto_daily_cap") or 15)
+        except (TypeError, ValueError):
+            raise ValueError("Daily limit must be a number")
+        if not 1 <= cap <= 50:
+            raise ValueError("Daily limit must be between 1 and 50")
+        c.update(auto_email_leads=on_l, auto_email_businesses=on_b, auto_daily_cap=cap, postal_address=addr)
     if isinstance(new.get("sources"), list):
         allowed = {s["key"] for s in _source_list()}
         c["sources"] = [s for s in new["sources"] if s in allowed]

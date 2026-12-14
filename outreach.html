@@ -250,6 +250,17 @@
         <label class="full">Booking link (Calendly or Google Calendar, optional) <input id="w_booking_link" placeholder="https://"></label>
         <label class="full">Google Alerts feed addresses, one per line <textarea id="w_feeds" style="min-height:160px" placeholder="https://www.google.com/alerts/feeds/..." autocapitalize="none" spellcheck="false"></textarea></label>
       </div>
+      <h2 style="font-size:14.5px;margin:18px 0 4px">Automatic email</h2>
+      <p class="hint" style="margin:0 0 8px;color:var(--muted);font-size:13px">Sends the drafted email by itself, once per address, with no follow-ups. Each email ends with your postal address and a line saying they can reply "stop". Sent leads move out of the list. WhatsApp cannot be sent automatically; use the "Send on WhatsApp" button on each lead.</p>
+      <div style="display:grid;gap:8px">
+        <label style="flex-direction:row;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--ink)"><input type="checkbox" id="w_auto_leads" style="width:18px;height:18px;padding:0;flex:none"> Email new leads scored 8 or more whose post gives an email address</label>
+        <label style="flex-direction:row;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--ink)"><input type="checkbox" id="w_auto_biz" style="width:18px;height:18px;padding:0;flex:none"> Email businesses from "Find businesses" that list an email address</label>
+      </div>
+      <div class="grid" style="margin-top:10px">
+        <label>Most emails per day (1 to 50) <input id="w_auto_cap" inputmode="numeric" value="15"></label>
+        <label>Your business postal address (required) <input id="w_postal" placeholder="123 Main St, Suite 4, City, ST 12345"></label>
+      </div>
+      <div id="autolog" style="font-size:13px;margin-top:10px;white-space:pre-line;color:var(--muted)"></div>
       <h2 style="font-size:14.5px;margin:18px 0 4px">More free sources</h2>
       <p class="hint" style="margin:0 0 8px;color:var(--muted);font-size:13px">Public feeds read without an account. Job boards are checked once an hour, the others every 10 to 30 minutes.</p>
       <div id="w_sources" style="display:grid;gap:8px"></div>
@@ -472,6 +483,8 @@ function loadLeads(){
         $('subject').value = 'Your post: ' + l.title.slice(0, 60); $('msg').value = mine(l.draft);
         edited = true; check(); go('outreach');
       });
+      if (ph) { const w = el('a', 'Send on WhatsApp', 'btn'); w.style.cssText = 'background:var(--wa);border-color:var(--wa)'; w.target = '_blank'; w.rel = 'noopener noreferrer';
+        w.href = 'https://wa.me/' + ph.replace(/\D/g, '') + '?text=' + encodeURIComponent(mine(l.draft)); row.appendChild(w); }
       const note = el('span', '', 'copied');
       if (hasPost) {
         const a = el('a', 'Copy reply & open post', 'btn' + (direct ? ' ghost' : '')); a.href = l.link; a.target = '_blank'; a.rel = 'noopener noreferrer';
@@ -505,11 +518,19 @@ function applyWatcher(w){
   (w.source_list || []).forEach(s => { const lab = el('label'); lab.style.cssText = 'flex-direction:row;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--ink)';
     const c = el('input'); c.type = 'checkbox'; c.value = s.key; c.checked = (w.sources || []).includes(s.key); c.style.cssText = 'width:18px;height:18px;padding:0;flex:none';
     lab.appendChild(c); lab.appendChild(document.createTextNode(s.label)); sb.appendChild(lab); });
+  $('w_auto_leads').checked = !!w.auto_email_leads; $('w_auto_biz').checked = !!w.auto_email_businesses;
+  $('w_auto_cap').value = w.auto_daily_cap || 15; $('w_postal').value = w.postal_address || '';
+  const au = w.auto || {}, lines = [];
+  if ((w.auto_email_leads || w.auto_email_businesses) && au.blocked) lines.push('Automatic email is on but not sending: ' + au.blocked + '.');
+  else if (w.auto_email_leads || w.auto_email_businesses) lines.push('Automatic email is on. Sent today: ' + (au.day === new Date().toLocaleDateString('en-CA') ? au.count || 0 : 0) + ' of ' + (w.auto_daily_cap || 15) + '.');
+  (au.log || []).slice(0, 8).forEach(x => lines.push(new Date(x.at * 1000).toLocaleString() + ' · ' + x.to + ' · ' + (x.error ? 'FAILED: ' + x.error : x.title)));
+  $('autolog').textContent = lines.join('\n');
   showStatus(w); ['your_name','company_name','booking_link'].forEach(k => $('w_'+k).value = w[k] || ''); $('w_feeds').value = (w.feeds || []).join('\n'); }
 $('savewatch').addEventListener('click', () => {
   api('/api/watcher', {your_name: $('w_your_name').value, company_name: $('w_company_name').value, booking_link: $('w_booking_link').value, feeds: $('w_feeds').value.split('\n'),
+    auto_email_leads: $('w_auto_leads').checked, auto_email_businesses: $('w_auto_biz').checked, auto_daily_cap: $('w_auto_cap').value, postal_address: $('w_postal').value,
     sources: [...document.querySelectorAll('#w_sources input:checked')].map(c => c.value)})
-    .then(w => { applyWatcher(w); show('watchres', 'Saved. New feeds are picked up at the next 5-minute check.', true); })
+    .then(w => { applyWatcher(w); show('watchres', 'Saved. Changes apply at the next 5-minute check.', true); })
     .catch(e => show('watchres', 'Not saved: ' + e.message, false));
 });
 if (location.protocol.startsWith('http')) api('/api/watcher').then(applyWatcher).catch(() => {});
@@ -539,7 +560,9 @@ function loadBiz(){
         $('subject').value = p.kind === 'nosite' ? 'A website for ' + p.name : 'Something I noticed on the ' + p.name + ' website'; $('msg').value = ta.value; edited = true; check(); go('outreach'); });
       if (p.phone || p.email) row.appendChild(use);
       const link = (t, href, cls) => { const a = el('a', t, 'btn ' + (cls || 'ghost')); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; row.appendChild(a); return a; };
-      if (p.phone) { const a = link('Call', 'tel:' + p.phone); a.removeAttribute('target'); }
+      if (p.phone) { const w = link('Send on WhatsApp', '#', ' '); w.style.cssText = 'background:var(--wa);border-color:var(--wa)';
+        w.addEventListener('click', () => { w.href = 'https://wa.me/' + p.phone.replace(/\D/g, '') + '?text=' + encodeURIComponent(ta.value); });
+        const a = link('Call', 'tel:' + p.phone); a.removeAttribute('target'); }
       link('Check on Google', 'https://www.google.com/search?q=' + encodeURIComponent(p.name + ' ' + (p.address || p.city || '')));
       if (/^https?:\/\//.test(p.website)) link('Open website', p.website);
       [['Done','done'],['Skip','skipped']].forEach(([t, v]) => { const b = el('button', t, 'ghost'); b.addEventListener('click', () => api('/api/biz/status', {id: p.id, status: v}).then(loadBiz)); row.appendChild(b); });

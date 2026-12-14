@@ -59,6 +59,11 @@ DEFAULT_CONFIG = {
                   "facebook ads", "ppc", "lead generation", "email marketing",
                   "content marketing", "google business profile", "local seo"],
     "feeds": [],
+    "auto_email_leads": False,      # email the draft to new leads whose post gives an email address
+    "auto_email_businesses": False, # email the pitch to businesses from the Find businesses page
+    "auto_daily_cap": 15,           # most automatic emails in one day
+    "auto_min_score": 8,
+    "postal_address": "",           # shown under every automatic email (US law requires it)
     "sources": []          # names from SOURCES below, switched on in the app's Lead watcher page
 }
 
@@ -600,6 +605,73 @@ def check_feeds(cfg, mailcfg, state):
     return len(fresh), alerts
 
 
+LEAD_STATUS_PATH = os.path.join(DATA, "lead_status.json")
+PROSPECTS_PATH = os.path.join(DATA, "prospects.json")
+AUTO_MAX_AGE = 3 * 86400       # never auto-email about a post or search result older than this
+AUTO_PER_RUN = 3               # spread the day's emails out instead of sending them in one burst
+
+
+def auto_send(cfg, mailcfg, state):
+    """Send the drafted email, once, to new leads and businesses that published an email address.
+    Each address gets one email ever; there are no automatic follow-ups."""
+    if not (cfg.get("auto_email_leads") or cfg.get("auto_email_businesses")):
+        return 0
+    why = ("email account is not set up" if not mailapp.public_cfg(mailcfg)["configured"] else
+           "your name is missing in Lead watcher" if not cfg.get("your_name") else
+           "postal address is missing in Lead watcher" if not cfg.get("postal_address") else "")
+    auto = state.setdefault("auto", {"day": "", "count": 0, "log": []})
+    auto["blocked"] = why
+    if why:
+        print("  automatic email is on but not sending: %s" % why)
+        return 0
+    today = time.strftime("%Y-%m-%d")
+    if auto.get("day") != today:
+        auto["day"], auto["count"] = today, 0
+    cap = max(1, min(50, int(cfg.get("auto_daily_cap") or 15)))
+    already = {a.lower() for a in read_json(SENT_LOG, [])}
+    footer = ("\n\n--\n%s\n%s\nThis is a one-time message. If you'd rather not hear from me, reply \"stop\" "
+              "and I won't write again." % (cfg.get("company_name") or cfg["your_name"], cfg["postal_address"]))
+    queue, now = [], time.time()
+    if cfg.get("auto_email_leads"):
+        status = read_json(LEAD_STATUS_PATH, {})
+        for lead in read_json(LEADS_PATH, []):
+            ok_place = lead.get("location") == "us" or not cfg.get("us_only")
+            if (lead.get("emails") and not lead.get("jobboard") and status.get(lead["id"], "new") == "new" and ok_place
+                    and lead.get("score", 0) >= int(cfg.get("auto_min_score") or 8) and now - lead.get("found", 0) < AUTO_MAX_AGE):
+                queue.append(("lead", lead["id"], lead["emails"][0], "Your post: " + lead["title"][:60], lead["draft"], lead["title"]))
+    if cfg.get("auto_email_businesses"):
+        for p in read_json(PROSPECTS_PATH, []):
+            if p.get("email") and p.get("status", "new") == "new" and now - p.get("found", 0) < AUTO_MAX_AGE:
+                subject = ("A website for " + p["name"]) if p.get("kind") == "nosite" else "Something I noticed on the %s website" % p["name"]
+                queue.append(("biz", p["id"], p["email"], subject, p["message"], p["name"]))
+    sent = 0
+    for kind, ident, to, subject, body, title in queue:
+        if auto["count"] >= cap or sent >= AUTO_PER_RUN:
+            break
+        if to.lower() in already or "{" in body:
+            continue
+        try:
+            mailapp.send_mail(mailcfg, to, subject, body.replace("{your name}", cfg["your_name"]) + footer)
+        except Exception as e:
+            print("  automatic email to %s failed: %s" % (to, e))
+            auto["log"] = ([{"at": int(now), "to": to, "title": title[:80], "error": str(e)[:120]}] + auto["log"])[:60]
+            break                      # a failing mail account fails for everyone; try again next run
+        already.add(to.lower()); sent += 1; auto["count"] += 1
+        auto["log"] = ([{"at": int(now), "to": to, "title": title[:80]}] + auto["log"])[:60]
+        if kind == "lead":             # it is handled, so it leaves the New leads list
+            status = read_json(LEAD_STATUS_PATH, {}); status[ident] = "done"; write_json(LEAD_STATUS_PATH, status)
+        else:
+            rows = read_json(PROSPECTS_PATH, [])
+            for p in rows:
+                if p["id"] == ident:
+                    p["status"] = "done"
+            write_json(PROSPECTS_PATH, rows)
+        time.sleep(float(os.environ.get("AUTO_GAP_SECONDS", "20")))
+    if sent:
+        print("  automatic email: %d sent (%d of %d today)" % (sent, auto["count"], cap))
+    return sent
+
+
 def check_replies(mailcfg, state, app_url):
     """Alert when someone you emailed from the outreach page writes back."""
     sent = {a.lower() for a in read_json(SENT_LOG, [])}
@@ -635,6 +707,10 @@ def run_once():
         for q in ALERT_QUERIES:
             print("    " + q)
     new, alerts = check_feeds(cfg, mailcfg, state)
+    try:
+        auto_send(cfg, mailcfg, state)
+    except Exception as e:
+        print("  automatic email failed: %s" % e)
     replies = check_replies(mailcfg, state, cfg["app_url"])
     write_json(STATE_PATH, state)
     print("  done: %d new leads, %d lead alerts, %d reply alerts" % (new, alerts, replies))
