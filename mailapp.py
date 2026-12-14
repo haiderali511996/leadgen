@@ -105,7 +105,7 @@ def list_leads():
     leads = [dict(l, status=status.get(l["id"], "new")) for l in _read_json(LEADS_PATH, [])]
     leads = [l for l in leads if l["status"] == "new"]
     leads.sort(key=lambda l: (-l.get("score", 0), -l.get("found", 0)))
-    return leads[:60]
+    return leads[:200]
 
 
 def set_lead_status(lead_id, value):

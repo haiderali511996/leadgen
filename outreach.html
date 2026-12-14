@@ -71,8 +71,9 @@
   .ok { color:var(--good); } .err { color:var(--bad); }
   .note { padding:12px 14px; border-left:4px solid var(--brand); background:var(--card); border-radius:0 10px 10px 0; font-size:13px; margin-bottom:16px; }
 
-  .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:16px; }
-  .tile { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .tiles { display:grid; grid-template-columns:repeat(6,1fr); gap:14px; margin-bottom:16px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; color:var(--ink); text-align:left; font:inherit; }
+  button.tile { cursor:pointer; } button.tile:hover { border-color:var(--ink); }
   .tile span { display:block; font-size:11.5px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); }
   .tile b { font-size:26px; line-height:1.25; font-variant-numeric:tabular-nums; }
   .tile.hl { background:var(--side); border-color:var(--side); color:#fff; } .tile.hl span { color:var(--sidetext); }
@@ -116,7 +117,7 @@
     body.nav #side { transform:none; } body.nav #shade { display:block; }
     #top, main { margin-left:0; } #top { padding:0 14px; padding-top:env(safe-area-inset-top); height:calc(54px + env(safe-area-inset-top)); } #top p { display:none; }
     #menu { display:block; } main { padding:16px 14px calc(50px + env(safe-area-inset-bottom)); }
-    .tiles { grid-template-columns:repeat(2,1fr); gap:10px; } .tile b { font-size:22px; }
+    .tiles { grid-template-columns:repeat(3,1fr); gap:8px; } .tile { padding:10px 10px; } .tile span { font-size:10px; letter-spacing:0; } .tile b { font-size:22px; }
     input, select, textarea { font-size:16px; padding:11px 10px; }
     .grid { grid-template-columns:1fr; } .panel { padding:14px; }
     .row > button, .row > a.btn, .bar > button { flex:1 1 46%; text-align:center; padding:12px 10px; }
@@ -156,10 +157,12 @@
 
   <section class="view" id="v_leads">
     <div class="tiles">
-      <div class="tile hl"><span>Waiting</span><b id="t_total">0</b></div>
-      <div class="tile"><span>With phone or email</span><b id="t_contact">0</b></div>
-      <div class="tile"><span>Reply on the post</span><b id="t_reply">0</b></div>
-      <div class="tile"><span>Scored 8 or more</span><b id="t_hot">0</b></div>
+      <button class="tile hl" data-f="all"><span>All waiting</span><b id="t_total">0</b></button>
+      <button class="tile" data-f="client"><span>Client requests</span><b id="t_client">0</b></button>
+      <button class="tile" data-f="contact"><span>With phone or email</span><b id="t_contact">0</b></button>
+      <button class="tile" data-f="reply"><span>Reply on the post</span><b id="t_reply">0</b></button>
+      <button class="tile" data-f="hot"><span>Scored 8 or more</span><b id="t_hot">0</b></button>
+      <button class="tile" data-f="job"><span>Job listings</span><b id="t_job">0</b></button>
     </div>
     <div class="bar"><button id="checknow">Check for leads now</button><button class="ghost" id="refleads">Refresh list</button><span id="leadnote"></span></div>
     <div id="watchstatus"></div>
@@ -452,16 +455,23 @@ function copyText(text, field){
   try { field.focus(); field.select(); field.setSelectionRange(0, text.length); if (document.execCommand('copy')) return; } catch (e) {}
   if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
 }
+let leadFilter = 'all', allLeads = [];
+const hasContact = l => !!((l.phones && l.phones.length) || (l.emails && l.emails.length));
+const FILTERS = { all: () => true, client: l => !l.jobboard, contact: hasContact, reply: l => !hasContact(l) && !l.jobboard, hot: l => l.score >= 8, job: l => !!l.jobboard };
+document.querySelectorAll('.tiles .tile').forEach(t => t.addEventListener('click', () => { leadFilter = t.dataset.f; drawLeads(); }));
 function loadLeads(){
-  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#leads')) return;   // don't wipe a reply being edited
-  api('/api/leads').then(d => {
+  if (document.activeElement && document.activeElement.tagName === 'TEXTAREA' && document.activeElement.closest('#leads')) return;   // don't wipe a reply being edited
+  api('/api/leads').then(d => { allLeads = d.leads; $('leadnote').textContent = d.leads.length ? 'Best first. Updated ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : ''; drawLeads(); })
+    .catch(e => { $('leadnote').textContent = 'Could not load leads: ' + e.message; });
+}
+function drawLeads(){
+  { const d = { leads: allLeads.filter(FILTERS[leadFilter]) };
     const box = $('leads'); box.innerHTML = '';
-    $('leadnote').textContent = d.leads.length ? 'Best first. Updated ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '';
-    const has = l => (l.phones && l.phones.length) || (l.emails && l.emails.length);
-    $('t_total').textContent = d.leads.length; $('t_contact').textContent = d.leads.filter(has).length;
-    $('t_reply').textContent = d.leads.filter(l => !has(l)).length; $('t_hot').textContent = d.leads.filter(l => l.score >= 8).length;
-    $('n_leads').textContent = d.leads.length || '';
-    if (!d.leads.length) box.appendChild(el('div', 'No leads waiting. New posts appear here after each check.', 'empty'));
+    document.querySelectorAll('.tiles .tile').forEach(t => t.classList.toggle('hl', t.dataset.f === leadFilter));
+    $('t_total').textContent = allLeads.length; $('t_client').textContent = allLeads.filter(FILTERS.client).length; $('t_contact').textContent = allLeads.filter(hasContact).length;
+    $('t_reply').textContent = allLeads.filter(FILTERS.reply).length; $('t_hot').textContent = allLeads.filter(FILTERS.hot).length; $('t_job').textContent = allLeads.filter(FILTERS.job).length;
+    $('n_leads').textContent = allLeads.length || '';
+    if (!d.leads.length) box.appendChild(el('div', allLeads.length ? 'Nothing in this filter.' : 'No leads waiting. New posts appear here after each check.', 'empty'));
     d.leads.forEach(l => {
       const c = el('div', null, 'l');
       const sc = el('div', l.score, 'sc' + (l.score >= 8 ? ' hot' : l.score >= 6 ? ' warm' : '')); sc.appendChild(el('small', '/10')); sc.title = 'Score ' + l.score + ' out of 10'; c.appendChild(sc);
@@ -469,15 +479,15 @@ function loadLeads(){
       const meta = el('div', null, 'meta'); meta.appendChild(el('span', l.source, 'chip s'));
       if (l.phones && l.phones[0]) meta.appendChild(el('span', 'WhatsApp ' + l.phones[0], 'chip c'));
       if (l.emails && l.emails[0]) meta.appendChild(el('span', l.emails[0], 'chip c'));
-      if (!(l.phones && l.phones[0]) && !(l.emails && l.emails[0])) meta.appendChild(el('span', 'No contact: reply on the post', 'chip n'));
+      if (!hasContact(l)) meta.appendChild(el('span', l.jobboard ? 'Apply on the listing' : 'No contact: reply on the post', 'chip n'));
       (l.reasons || []).forEach(r => meta.appendChild(el('span', r, 'chip'))); c.appendChild(meta);
       c.appendChild(el('div', l.text, 'txt'));
       const row = el('div', null, 'row');
       const ph = (l.phones && l.phones[0]) || '', em = (l.emails && l.emails[0]) || '';
       const mine = t => (t || '').replace('{your name}', $('me').value.trim() || $('w_your_name').value.trim() || '{your name}');
       const hasPost = /^https?:\/\//.test(l.link), direct = ph || em;
-      const lab = el('label', direct ? 'Short comment for the post itself (edit freely)' : 'No number or email in this post. Post this as a comment on it (edit freely)');
-      const ta = el('textarea'); ta.value = mine(l.reply || l.draft); lab.appendChild(ta); c.appendChild(lab);
+      const lab = el('label', l.jobboard ? 'Application message (edit freely)' : direct ? 'Short comment for the post itself (edit freely)' : 'No number or email in this post. Post this as a comment on it (edit freely)');
+      const ta = el('textarea'); ta.value = mine(l.jobboard ? l.draft : (l.reply || l.draft)); if (l.jobboard) ta.style.minHeight = '130px'; lab.appendChild(ta); c.appendChild(lab);
       const use = el('button', ph ? 'Use draft → WhatsApp ' + ph : em ? 'Use draft → email ' + em : 'Open full message in the form', direct ? '' : 'ghost');
       use.addEventListener('click', () => {
         $('email').value = em; $('phone').value = ph; $('trigger').value = l.title;
@@ -488,14 +498,14 @@ function loadLeads(){
         w.href = 'https://wa.me/' + ph.replace(/\D/g, '') + '?text=' + encodeURIComponent(mine(l.draft)); row.appendChild(w); }
       const note = el('span', '', 'copied');
       if (hasPost) {
-        const a = el('a', 'Copy reply & open post', 'btn' + (direct ? ' ghost' : '')); a.href = l.link; a.target = '_blank'; a.rel = 'noopener noreferrer';
-        a.addEventListener('click', () => { copyText(ta.value, ta); note.textContent = 'Reply copied. Paste it as a comment on the post.'; });
+        const a = el('a', l.jobboard ? 'Copy message & open listing' : 'Copy reply & open post', 'btn' + (direct ? ' ghost' : '')); a.href = l.link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.addEventListener('click', () => { copyText(ta.value, ta); note.textContent = l.jobboard ? 'Message copied. Press Apply on the listing and paste it.' : 'Reply copied. Paste it as a comment on the post.'; });
         if (direct) { row.appendChild(use); row.appendChild(a); } else { row.appendChild(a); row.appendChild(use); }
       } else row.appendChild(use);
       [['Done','done'],['Skip','skipped']].forEach(([t, v]) => { const b = el('button', t, 'ghost'); b.addEventListener('click', () => api('/api/lead', {id: l.id, status: v}).then(loadLeads)); row.appendChild(b); });
       c.appendChild(row); c.appendChild(note); box.appendChild(c);
     });
-  }).catch(e => { $('leadnote').textContent = 'Could not load leads: ' + e.message; });
+  }
 }
 $('refleads').addEventListener('click', loadLeads);
 $('checknow').addEventListener('click', () => {

@@ -179,7 +179,7 @@ def fetch(url):
 def clean(text):
     text = re.sub(r"(?is)<(script|style).*?</\1>", " ", text or "")
     text = html.unescape(re.sub(r"<[^>]+>", " ", text))
-    return re.sub(r"\s+", " ", html.unescape(text)).strip()
+    return _fix_text(re.sub(r"\s+", " ", html.unescape(text)).strip())
 
 
 def real_link(link):
@@ -296,6 +296,50 @@ def post_kind(text):
     return "mixed" if sells and buys else "seller" if sells else "buyer" if buys else "unclear"
 
 
+JOB_ROLE_RE = re.compile(r"\b(developer|engineer|programmer|full[- ]?stack|front[- ]?end|back[- ]?end|web ?master|wordpress|shopify|"
+                         r"python|django|react|next\.?js|node|php|laravel|javascript|typescript|ai|llm|ml|seo|sem|ppc|"
+                         r"digital marketing|marketing specialist|growth marketer|content marketer|web designer)\b", re.I)
+JOB_CONTRACT_RE = re.compile(r"\b(contract|contractor|freelance|freelancer|part[- ]time|hourly|per hour|/hr|project[- ]based|"
+                             r"short[- ]term|temporary|consultant|1099|c2c|corp[- ]to[- ]corp)\b", re.I)
+JOB_MANAGER_RE = re.compile(r"\b(manager|director|head of|vp|vice president|chief|lead recruiter|account executive|sales|"
+                            r"recruiter|customer success|support|analyst|designer(?! /)|product marketing)\b", re.I)
+
+
+def score_job(item, skills, mkt, loc):
+    """Job-board listings are mostly employee roles, so they score below real client requests
+    unless the listing is for contract or freelance work in a role you actually do."""
+    title, blob = item["title"], (item["title"] + " " + item["text"]).lower()
+    reasons, n = ["job listing"], 4
+    if loc == "us":
+        n += 1; reasons.append("US")
+    if JOB_ROLE_RE.search(title):
+        n += 1; reasons.append("role fits your work")
+    else:
+        n -= 1; reasons.append("role is outside your work")
+    if JOB_MANAGER_RE.search(title):
+        n -= 1; reasons.append("staff or management role")
+    if JOB_CONTRACT_RE.search(blob):
+        n += 2; reasons.append("contract or freelance")
+    else:
+        reasons.append("looks like an employee role")
+    if skills:
+        n += 1; reasons.append("matches: " + ", ".join(skills[:4]))
+    elif mkt:
+        reasons.append("marketing: " + ", ".join(mkt[:3]))
+    return max(1, min(8, n)), reasons
+
+
+def _fix_text(text):
+    """Repair text that was saved in the wrong encoding (shows up as "â€™" instead of an apostrophe)."""
+    if "â€" in text or "Ã" in text:
+        try:
+            return text.encode("cp1252").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            return (text.replace("â€™", "'").replace("â€œ", '"').replace("â€\x9d", '"').replace("â€“", "-")
+                    .replace("â€”", "-").replace("â€¦", "...").replace("â€", '"'))
+    return text
+
+
 def score(item, cfg):
     blob = (item["title"] + " " + item["text"]).lower()
     has = lambda words: [w for w in words if w in blob]
@@ -310,6 +354,9 @@ def score(item, cfg):
               if not e.lower().endswith((".png", ".jpg", ".gif"))]
     phones = list(dict.fromkeys("+1" + "".join(m) for m in PHONE_RE.findall(raw)))
     loc = location(raw)
+    if item.get("jobboard"):
+        n, reasons = score_job(item, skills, mkt, loc)
+        return n, reasons, skills, emails, phones, mkt, loc
     reasons, n = [], 5
     if loc == "us":
         n += 1; reasons.append("US")
@@ -319,10 +366,8 @@ def score(item, cfg):
         n += 1; reasons.append("marketing: " + ", ".join(mkt[:3]))
     if phones:
         n += 1; reasons.append("phone in post")
-    kind = "job" if item.get("jobboard") else post_kind(raw)
-    if kind == "job":
-        n += 1; reasons.append("job listing")
-    elif kind == "buyer":
+    kind = post_kind(raw)
+    if kind == "buyer":
         n += 2; reasons.append("is asking for help")
     elif kind == "unclear" and has(HIRING):
         n += 1; reasons.append("may be asking for help")
@@ -357,8 +402,9 @@ def rescore_stored(leads, cfg):
     for lead in leads:
         it = {"title": lead["title"], "text": lead["text"], "jobboard": bool(lead.get("jobboard"))}
         n, reasons, skills, emails, phones, mkt, loc = score(it, cfg)
-        if loc == "seller" or (cfg.get("us_only") and loc == "foreign"):
+        if loc == "seller" or (cfg.get("us_only") and loc == "foreign") or (it["jobboard"] and n < 5):
             continue
+        lead = dict(lead, title=_fix_text(lead["title"]), text=_fix_text(lead["text"]))
         kept.append(dict(lead, score=n, reasons=reasons, emails=emails[:3], phones=phones[:3],
                          draft=draft(it, skills, mkt, cfg), reply=reply_draft(it, cfg)))
     return kept
@@ -516,8 +562,7 @@ def draft(item, skills, mkt, cfg):
 def reply_draft(item, cfg):
     """Short public comment to post under the post itself when it gives no phone or email."""
     if item.get("jobboard"):
-        return ("Job listings are answered on the listing itself. Open the post, press Apply, and paste the full "
-                "message from \"Open full message in the form\".")
+        return ""                # job listings are answered on the listing itself, not in a comment
     p = read_post(item)
     needs = p["needs"]
     what = " and ".join(dict.fromkeys(n[2] for n in needs)) if needs else "this"
@@ -573,7 +618,7 @@ def check_feeds(cfg, mailcfg, state):
                 continue
             it["jobboard"] = bool(feed.get("jobboard"))
             n, reasons, skills, emails, phones, mkt, loc = score(it, cfg)
-            if loc == "seller" or (cfg.get("us_only") and loc == "foreign"):
+            if loc == "seller" or (cfg.get("us_only") and loc == "foreign") or (it["jobboard"] and n < 5):
                 skipped += 1
                 continue
             can_alert = not first_time and (loc == "us" or not cfg.get("us_only")
@@ -590,7 +635,7 @@ def check_feeds(cfg, mailcfg, state):
         if first_time:
             baselined.add(name)
     if skipped:
-        print("  skipped %d adverts or non-US posts" % skipped)
+        print("  skipped %d adverts, non-US posts or unrelated jobs" % skipped)
     for lead in sorted(fresh, key=lambda l: -l["score"]):
         if lead.pop("alert") and lead["score"] >= cfg["alert_min_score"] and alerts < MAX_ALERTS_PER_RUN:
             contact = ", ".join(lead["phones"] + lead["emails"]) or "none in post, reply on the post"
