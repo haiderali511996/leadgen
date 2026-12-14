@@ -73,11 +73,10 @@ DEFAULT_CONFIG = {
 _REDDIT_ASK = ('"looking for a developer" OR "need a website" OR "need a developer" OR "recommend a web developer" '
                'OR "hire a developer" OR "looking for an SEO" OR "need help with SEO" OR "looking for a marketing agency"')
 SOURCES = {
-    "reddit_hiring": {"label": "Reddit: [Hiring] posts (r/forhire, r/jobbit, r/freelance_forhire)", "every": 600, "feeds": [
-        {"name": "Reddit r/forhire", "url": "https://www.reddit.com/r/forhire/new/.rss?limit=50", "must_contain": ["[hiring]"]},
-        {"name": "Reddit r/jobbit", "url": "https://www.reddit.com/r/jobbit/new/.rss?limit=50", "must_contain": ["[hiring]"]},
-        {"name": "Reddit r/freelance_forhire", "url": "https://www.reddit.com/r/freelance_forhire/new/.rss?limit=50", "must_contain": ["[hiring]"]}]},
-    "reddit_owners": {"label": "Reddit: business owners asking for a developer or marketer", "every": 900, "feeds": [
+    "reddit_hiring": {"label": "Reddit: [Hiring] posts (r/forhire, r/jobbit, r/freelance_forhire)", "every": 1800, "feeds": [
+        {"name": "Reddit hiring posts", "must_contain": ["[hiring]"],
+         "url": "https://www.reddit.com/r/forhire+jobbit+freelance_forhire/new.rss?limit=100"}]},
+    "reddit_owners": {"label": "Reddit: business owners asking for a developer or marketer", "every": 1800, "feeds": [
         {"name": "Reddit business owners", "url": "https://www.reddit.com/r/smallbusiness+Entrepreneur+startups+ecommerce+"
          "shopify+Wordpress+SaaS/search.rss?restrict_sr=1&sort=new&limit=50&q=" + urllib.parse.quote(_REDDIT_ASK)}]},
     "hn": {"label": "Hacker News: people seeking a freelancer", "every": 1800, "feeds": [
@@ -172,9 +171,9 @@ def load_config():
 def fetch(url):
     if not url.lower().startswith(("https://", "http://")):
         raise ValueError("Feed URL must start with http:// or https://")
-    req = urllib.request.Request(url, headers={"User-Agent": "leadwatch/1.0 (personal feed reader)"})
+    req = urllib.request.Request(url, headers={"User-Agent": "web:leadwatch-feed-reader:v1.1 (personal feed reader, one request per feed)"})
     with urllib.request.urlopen(req, timeout=20) as r:
-        return r.read(2_000_000)
+        return r.read(12_000_000)       # some job-board feeds are several MB
 
 
 def clean(text):

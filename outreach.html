@@ -510,7 +510,7 @@ function showStatus(w){
   box.className = '';
   if (!st) { box.textContent = n + ' feed(s) saved. No check has run yet; tap "Check for leads now".'; return; }
   const lines = ['Last check: ' + new Date(st.at * 1000).toLocaleString() + ' · checks run every 5 minutes'];
-  (st.feeds || []).forEach(f => lines.push(f.error ? f.name + ': could not be read (' + f.error + ')' : f.name + ': ' + f.posts + ' posts in feed, ' + f.new + ' new' + (f.waiting ? ' (next read later)' : '')));
+  (st.feeds || []).forEach(f => lines.push(f.error ? f.name + ': could not be read (' + f.error + ')' + (/429|403/.test(f.error) && /Reddit/.test(f.name) ? '. Reddit is limiting this server; it is retried every 30 minutes' : '') : f.name + ': ' + f.posts + ' posts in feed, ' + f.new + ' new' + (f.waiting ? ' (next read later)' : '')));
   if ((st.feeds || []).length && st.feeds.every(f => !f.error && !f.posts)) lines.push('The feeds are empty. Google has not found matching posts yet; new alerts often take hours to fill.');
   box.textContent = lines.join('\n');
 }
