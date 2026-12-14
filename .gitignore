@@ -7,3 +7,4 @@ sent_log.json
 *.tmp
 __pycache__/
 app_code.txt
+prospects.json

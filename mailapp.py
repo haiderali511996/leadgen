@@ -132,12 +132,22 @@ def check_now():
     return get_watcher()
 
 
+BIZ_LOCK = threading.Lock()
+
+
+def _source_list():
+    import leadwatch
+    return [{"key": k, "label": v["label"]} for k, v in leadwatch.SOURCES.items()]
+
+
 def get_watcher():
     c = _read_json(WATCH_CFG, {})
     state = _read_json(os.path.join(os.path.dirname(WATCH_CFG), "leadwatch_state.json"), {})
     return {"status": state.get("last_run"),"your_name": c.get("your_name", ""), "company_name": c.get("company_name", "Aliprogrammers LLC"),
             "booking_link": c.get("booking_link", ""),
-            "feeds": [f.get("url", "") for f in c.get("feeds", []) if f.get("url")]}
+            "feeds": [f.get("url", "") for f in c.get("feeds", []) if f.get("url")],
+            "sources": [s for s in c.get("sources", []) if isinstance(s, str)],
+            "source_list": _source_list()}
 
 
 def set_watcher(new):
@@ -155,6 +165,9 @@ def set_watcher(new):
     c["company_name"] = str(new.get("company_name", "")).strip()[:80]
     c["booking_link"] = link
     c["feeds"] = [{"name": "Alert %d" % (i + 1), "type": "rss", "url": u} for i, u in enumerate(urls)]
+    if isinstance(new.get("sources"), list):
+        allowed = {s["key"] for s in _source_list()}
+        c["sources"] = [s for s in new["sources"] if s in allowed]
     _write_json(WATCH_CFG, c)
     return get_watcher()
 
@@ -575,6 +588,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, get_watcher())
             elif path == "/api/leads":
                 self._json(200, {"leads": list_leads()})
+            elif path == "/api/biz":
+                import bizfinder
+                self._json(200, {"prospects": bizfinder.list_prospects(), "categories": bizfinder.categories()})
             elif path == "/api/inbox":
                 self._json(200, {"messages": list_inbox(load_cfg())})
             elif path == "/api/message":
@@ -605,6 +621,21 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, set_watcher(body))
             elif self.path == "/api/check":
                 self._json(200, check_now())
+            elif self.path == "/api/biz/search":
+                import bizfinder
+                if not BIZ_LOCK.acquire(blocking=False):
+                    return self._json(429, {"error": "A search is already running. Wait for it to finish."})
+                try:
+                    w = _read_json(WATCH_CFG, {})
+                    self._json(200, bizfinder.search(body.get("place", ""), body.get("category", ""),
+                                                     {"your_name": w.get("your_name", ""),
+                                                      "company_name": w.get("company_name", "Aliprogrammers LLC"),
+                                                      "booking_link": w.get("booking_link", "")}))
+                finally:
+                    BIZ_LOCK.release()
+            elif self.path == "/api/biz/status":
+                import bizfinder
+                self._json(200, bizfinder.set_status(body.get("id", ""), body.get("status", "")))
             elif self.path == "/api/lead":
                 self._json(200, set_lead_status(body.get("id", ""), body.get("status", "")))
             elif self.path == "/api/test":

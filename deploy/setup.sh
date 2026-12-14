@@ -21,7 +21,7 @@ command -v python3 >/dev/null || { apt-get update -y; apt-get install -y python3
 id leadgen >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologin leadgen
 install -d -m 755 "$APP" "$APP/app"
 install -d -m 700 -o leadgen -g leadgen "$APP/data"
-install -m 644 "$SRC/mailapp.py" "$SRC/leadwatch.py" "$SRC/outreach.html" "$SRC/tracker.html" "$APP/app/"
+install -m 644 "$SRC/mailapp.py" "$SRC/leadwatch.py" "$SRC/bizfinder.py" "$SRC/outreach.html" "$SRC/tracker.html" "$APP/app/"
 
 unit() {  # unit <name> <description> <script>
 cat > "/etc/systemd/system/$1.service" <<UNIT
@@ -81,6 +81,7 @@ if command -v nginx >/dev/null; then
   CERT=/etc/letsencrypt/live/$DOMAIN
   PROXY="location / {
         proxy_pass http://127.0.0.1:8765;
+        proxy_read_timeout 150s;
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-Proto \$scheme;
     }"

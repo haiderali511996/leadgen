@@ -81,19 +81,23 @@
   #watchstatus { font-size:13px; line-height:1.6; white-space:pre-line; color:var(--muted); margin-bottom:12px; }
   #watchstatus:empty { display:none; } #watchstatus.err { color:var(--bad); font-weight:600; }
 
-  #leads .l { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:12px; display:grid; grid-template-columns:54px 1fr; gap:4px 14px; }
-  #leads .l > * { grid-column:2; }
-  #leads .l .sc { grid-column:1; grid-row:1 / span 3; align-self:start; width:54px; height:54px; border-radius:12px; display:grid; place-items:center; font-size:19px; font-weight:800; background:#e9eeeb; color:var(--ink); }
-  #leads .l .sc.hot { background:var(--brand); color:#10231c; } #leads .l .sc.warm { background:#f6dcbd; }
-  #leads .l .sc small { font-size:10px; font-weight:600; margin-top:-8px; opacity:.75; }
-  #leads .l .ttl { font-weight:700; font-size:14.5px; }
-  #leads .l .meta { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 6px; }
+  .cards .l { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:12px; display:grid; grid-template-columns:54px 1fr; gap:4px 14px; }
+  .cards .l > * { grid-column:2; }
+  .cards .l .sc { grid-column:1; grid-row:1 / span 3; align-self:start; width:54px; height:54px; border-radius:12px; display:grid; place-items:center; font-size:19px; font-weight:800; background:#e9eeeb; color:var(--ink); }
+  .cards .l .sc.hot { background:var(--brand); color:#10231c; } .cards .l .sc.warm { background:#f6dcbd; }
+  .cards .l .sc small { font-size:10px; font-weight:600; margin-top:-8px; opacity:.75; }
+  .cards .l .ttl { font-weight:700; font-size:14.5px; }
+  .cards .l .meta { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 6px; }
   .chip { font-size:11.5px; font-weight:600; padding:2px 9px; border-radius:20px; background:#eef2f0; color:var(--muted); }
   .chip.c { background:#dff3e8; color:var(--good); } .chip.n { background:#fdebd8; color:#9a5310; } .chip.s { background:var(--side); color:#fff; }
-  #leads .l .txt { color:#3d4a44; font-size:13px; max-height:4.6em; overflow:hidden; }
-  #leads .l label { margin-top:10px; } #leads .l textarea { min-height:92px; font-size:13px; background:var(--soft); }
-  #leads .l .row { margin-top:10px; } #leads .l .row button, #leads .l .row a.btn { padding:7px 12px; font-size:12.5px; }
-  #leads .l .copied { color:var(--good); font-size:12.5px; font-weight:600; }
+  .cards .l .txt { color:#3d4a44; font-size:13px; max-height:4.6em; overflow:hidden; }
+  .cards .l label { margin-top:10px; } .cards .l textarea { min-height:92px; font-size:13px; background:var(--soft); }
+  .cards .l .row { margin-top:10px; } .cards .l .row button, .cards .l .row a.btn { padding:7px 12px; font-size:12.5px; }
+  .cards .l .copied { color:var(--good); font-size:12.5px; font-weight:600; }
+  #biz .l ul { margin:6px 0 0; padding-left:18px; font-size:13px; color:#3d4a44; }
+  #biz .l details { margin-top:10px; font-size:13px; } #biz .l summary { cursor:pointer; font-weight:600; color:var(--muted); }
+  #biz .l ol { margin:8px 0 0; padding:10px 10px 10px 28px; background:var(--soft); border-radius:8px; }
+  #biz .l .sc { font-size:11px; line-height:1.15; text-align:center; padding:4px; }
   .empty { padding:34px 16px; text-align:center; color:var(--muted); background:var(--card); border:1px dashed var(--line); border-radius:12px; }
 
   #inbox { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; font-size:13px; }
@@ -117,9 +121,10 @@
     .grid { grid-template-columns:1fr; } .panel { padding:14px; }
     .row > button, .row > a.btn, .bar > button { flex:1 1 46%; text-align:center; padding:12px 10px; }
     #count { flex-basis:100%; text-align:right; }
-    #leads .l { grid-template-columns:44px 1fr; gap:4px 10px; padding:12px; } #leads .l .sc { width:44px; height:44px; font-size:16px; }
-    #leads .l label, #leads .l .row, #leads .l .copied { grid-column:1 / -1; }
-    #leads .l .row > :first-child { flex-basis:100%; }
+    .cards .l { grid-template-columns:44px 1fr; gap:4px 10px; padding:12px; } .cards .l .sc { width:44px; height:44px; font-size:16px; }
+    .cards .l label, .cards .l .row, .cards .l .copied, .cards .l details, .cards .l ul { grid-column:1 / -1; }
+    #biz .l .sc { font-size:9.5px; }
+    .cards .l .row > :first-child { flex-basis:100%; }
     #inbox .m { grid-template-columns:28px 1fr; gap:2px 8px; padding:11px 12px; }
     #inbox .m input { grid-row:1 / span 3; width:22px; height:22px; }
     #inbox .m span { grid-column:2; } #inbox .m span:last-child { color:var(--muted); font-size:12px; font-weight:400; }
@@ -132,6 +137,7 @@
   <nav>
     <div class="cap liveonly">Work</div>
     <a data-view="leads" class="liveonly"><svg viewBox="0 0 24 24"><path d="M3 12l3-8h12l3 8v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 12h5l1 3h6l1-3h5"/></svg>New leads <b id="n_leads"></b></a>
+    <a data-view="biz" class="liveonly"><svg viewBox="0 0 24 24"><path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-7h6v7"/></svg>Find businesses <b id="n_biz"></b></a>
     <a data-view="outreach"><svg viewBox="0 0 24 24"><path d="M21 3L3 10l7 3 3 7z"/><path d="M10 13l5-5"/></svg>Write a message</a>
     <a data-view="mail" class="liveonly"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Inbox <b id="n_mail"></b></a>
     <a data-view="report" class="liveonly"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports</a>
@@ -157,7 +163,21 @@
     </div>
     <div class="bar"><button id="checknow">Check for leads now</button><button class="ghost" id="refleads">Refresh list</button><span id="leadnote"></span></div>
     <div id="watchstatus"></div>
-    <div id="leads"></div>
+    <div id="leads" class="cards"></div>
+  </section>
+
+  <section class="view" id="v_biz">
+    <div class="panel">
+      <h2>Find local businesses to pitch</h2>
+      <p class="hint">Lists businesses in one US city that have no website on the map, or have a website with SEO and marketing problems. The list comes from OpenStreetMap, the free public map, so use "Check on Google" to confirm before you pitch.</p>
+      <div class="grid">
+        <label>City and state <input id="b_place" placeholder="Austin, TX"></label>
+        <label>Business type <select id="b_cat"></select></label>
+        <label>Show <select id="b_show"><option value="">Everything</option><option value="nosite">No website</option><option value="issues">Website with problems</option></select></label>
+      </div>
+      <div class="row"><button id="b_go">Search</button><span id="b_res" style="font-size:13px"></span></div>
+    </div>
+    <div id="biz" class="cards"></div>
   </section>
 
   <section class="view" id="v_outreach">
@@ -230,6 +250,20 @@
         <label class="full">Booking link (Calendly or Google Calendar, optional) <input id="w_booking_link" placeholder="https://"></label>
         <label class="full">Google Alerts feed addresses, one per line <textarea id="w_feeds" style="min-height:160px" placeholder="https://www.google.com/alerts/feeds/..." autocapitalize="none" spellcheck="false"></textarea></label>
       </div>
+      <h2 style="font-size:14.5px;margin:18px 0 4px">More free sources</h2>
+      <p class="hint" style="margin:0 0 8px;color:var(--muted);font-size:13px">Public feeds read without an account. Job boards are checked once an hour, the others every 10 to 30 minutes.</p>
+      <div id="w_sources" style="display:grid;gap:8px"></div>
+      <h2 style="font-size:14.5px;margin:18px 0 4px">Google Alerts searches for US groups and posts</h2>
+      <p class="hint" style="margin:0 0 8px;color:var(--muted);font-size:13px">Create one alert per line at google.com/alerts (Region: United States, Deliver to: RSS feed), then paste each feed address above.</p>
+      <textarea readonly style="min-height:150px;font-size:12.5px;background:var(--soft)" spellcheck="false">site:facebook.com/groups "looking for a web developer" OR "need a website"
+site:facebook.com/groups "recommend" "web designer" OR "SEO" OR "marketing agency"
+site:facebook.com/groups "small business" "need help with" "website" OR "SEO" OR "social media"
+site:linkedin.com/posts "looking for a freelance developer" OR "looking for a contract developer"
+site:linkedin.com/posts "need help with" "SEO" OR "Google Ads" OR "our website"
+site:linkedin.com/posts "we're hiring" "contract" "React" OR "Python" OR "PHP" "United States"
+site:nextdoor.com "recommend" "web designer" OR "website" OR "SEO"
+site:x.com "looking for a web developer" OR "need a website built"
+site:alignable.com "looking for" "web developer" OR "SEO" OR "marketing"</textarea>
       <div class="row"><button id="savewatch">Save watcher settings</button></div>
       <div id="watchres"></div>
     </div>
@@ -260,7 +294,7 @@
 </main>
 <script>
 const VIEWS = { leads:['New leads','People asking for development or marketing help, best first'], outreach:['Write a message','One prospect at a time, sent by you'],
-  mail:['Inbox','Read, reply, write and delete email'], report:['Reports','Weekly numbers per channel'],
+  biz:['Find businesses','Local businesses with no website, or a website that is losing them customers'], mail:['Inbox','Read, reply, write and delete email'], report:['Reports','Weekly numbers per channel'],
   watcher:['Lead watcher','Where leads come from and how drafts are signed'], account:['Email account','Sending and receiving settings'] };
 const LIVE = location.protocol.startsWith('http');
 function go(v){
@@ -457,22 +491,71 @@ $('checknow').addEventListener('click', () => {
     .finally(() => { $('checknow').disabled = false; });
 });
 function showStatus(w){
-  const st = w.status, n = (w.feeds || []).length, box = $('watchstatus');
-  if (!n) { box.textContent = 'No feeds added yet, so there is nothing to check. Add your Google Alerts feed addresses in the "Lead watcher" menu.'; box.className = 'err'; return; }
+  const st = w.status, n = (w.feeds || []).length + (w.sources || []).length, box = $('watchstatus');
+  if (!n) { box.textContent = 'No feeds added yet, so there is nothing to check. Add Google Alerts feeds or switch on the free sources in the "Lead watcher" menu.'; box.className = 'err'; return; }
   box.className = '';
   if (!st) { box.textContent = n + ' feed(s) saved. No check has run yet; tap "Check for leads now".'; return; }
   const lines = ['Last check: ' + new Date(st.at * 1000).toLocaleString() + ' · checks run every 5 minutes'];
-  (st.feeds || []).forEach(f => lines.push(f.error ? f.name + ': could not be read (' + f.error + ')' : f.name + ': ' + f.posts + ' posts in feed, ' + f.new + ' new'));
+  (st.feeds || []).forEach(f => lines.push(f.error ? f.name + ': could not be read (' + f.error + ')' : f.name + ': ' + f.posts + ' posts in feed, ' + f.new + ' new' + (f.waiting ? ' (next read later)' : '')));
   if ((st.feeds || []).length && st.feeds.every(f => !f.error && !f.posts)) lines.push('The feeds are empty. Google has not found matching posts yet; new alerts often take hours to fill.');
   box.textContent = lines.join('\n');
 }
-function applyWatcher(w){ showStatus(w); ['your_name','company_name','booking_link'].forEach(k => $('w_'+k).value = w[k] || ''); $('w_feeds').value = (w.feeds || []).join('\n'); }
+function applyWatcher(w){
+  const sb = $('w_sources'); sb.innerHTML = '';
+  (w.source_list || []).forEach(s => { const lab = el('label'); lab.style.cssText = 'flex-direction:row;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--ink)';
+    const c = el('input'); c.type = 'checkbox'; c.value = s.key; c.checked = (w.sources || []).includes(s.key); c.style.cssText = 'width:18px;height:18px;padding:0;flex:none';
+    lab.appendChild(c); lab.appendChild(document.createTextNode(s.label)); sb.appendChild(lab); });
+  showStatus(w); ['your_name','company_name','booking_link'].forEach(k => $('w_'+k).value = w[k] || ''); $('w_feeds').value = (w.feeds || []).join('\n'); }
 $('savewatch').addEventListener('click', () => {
-  api('/api/watcher', {your_name: $('w_your_name').value, company_name: $('w_company_name').value, booking_link: $('w_booking_link').value, feeds: $('w_feeds').value.split('\n')})
+  api('/api/watcher', {your_name: $('w_your_name').value, company_name: $('w_company_name').value, booking_link: $('w_booking_link').value, feeds: $('w_feeds').value.split('\n'),
+    sources: [...document.querySelectorAll('#w_sources input:checked')].map(c => c.value)})
     .then(w => { applyWatcher(w); show('watchres', 'Saved. New feeds are picked up at the next 5-minute check.', true); })
     .catch(e => show('watchres', 'Not saved: ' + e.message, false));
 });
 if (location.protocol.startsWith('http')) api('/api/watcher').then(applyWatcher).catch(() => {});
+function loadBiz(){
+  api('/api/biz').then(d => {
+    if (!$('b_cat').options.length) d.categories.forEach(c => { const o = el('option', c.label); o.value = c.key; $('b_cat').appendChild(o); });
+    const box = $('biz'), show = $('b_show').value; box.innerHTML = '';
+    const rows = d.prospects.filter(p => !show || p.kind === show);
+    $('n_biz').textContent = d.prospects.length || '';
+    if (!rows.length) box.appendChild(el('div', d.prospects.length ? 'Nothing in this filter.' : 'No businesses yet. Pick a city and a business type, then press Search.', 'empty'));
+    const mine = t => (t || '').split('{your name}').join($('me').value.trim() || $('w_your_name').value.trim() || '{your name}');
+    rows.forEach(p => {
+      const c = el('div', null, 'l');
+      c.appendChild(el('div', p.kind === 'nosite' ? 'No website' : p.issues.length + (p.issues.length === 1 ? ' issue' : ' issues'), 'sc ' + (p.kind === 'nosite' ? 'hot' : 'warm')));
+      c.appendChild(el('div', p.name, 'ttl'));
+      const meta = el('div', null, 'meta');
+      if (p.address || p.city) meta.appendChild(el('span', p.address || p.city, 'chip s'));
+      if (p.phone) meta.appendChild(el('span', p.phone, 'chip c')); if (p.email) meta.appendChild(el('span', p.email, 'chip c'));
+      if (!p.phone && !p.email) meta.appendChild(el('span', 'No phone or email on the map', 'chip n'));
+      c.appendChild(meta);
+      if (p.issue_labels && p.issue_labels.length) { const ul = el('ul'); p.issue_labels.forEach(t => ul.appendChild(el('li', t))); c.appendChild(ul); }
+      const lab = el('label', 'Message (edit freely)'); const ta = el('textarea'); ta.value = mine(p.message); ta.style.minHeight = '150px'; lab.appendChild(ta); c.appendChild(lab);
+      const det = el('details'); det.appendChild(el('summary', 'Short call script')); const ol = el('ol'); (p.call || []).forEach(t => ol.appendChild(el('li', mine(t)))); det.appendChild(ol); c.appendChild(det);
+      const row = el('div', null, 'row');
+      const use = el('button', p.phone ? 'Use message → WhatsApp or email' : 'Use message → email');
+      use.addEventListener('click', () => { $('company').value = p.name; $('email').value = p.email || ''; $('phone').value = p.phone || ''; $('trigger').value = p.kind === 'nosite' ? 'no website' : (p.issue_labels || [])[0] || '';
+        $('subject').value = p.kind === 'nosite' ? 'A website for ' + p.name : 'Something I noticed on the ' + p.name + ' website'; $('msg').value = ta.value; edited = true; check(); go('outreach'); });
+      if (p.phone || p.email) row.appendChild(use);
+      const link = (t, href, cls) => { const a = el('a', t, 'btn ' + (cls || 'ghost')); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; row.appendChild(a); return a; };
+      if (p.phone) { const a = link('Call', 'tel:' + p.phone); a.removeAttribute('target'); }
+      link('Check on Google', 'https://www.google.com/search?q=' + encodeURIComponent(p.name + ' ' + (p.address || p.city || '')));
+      if (/^https?:\/\//.test(p.website)) link('Open website', p.website);
+      [['Done','done'],['Skip','skipped']].forEach(([t, v]) => { const b = el('button', t, 'ghost'); b.addEventListener('click', () => api('/api/biz/status', {id: p.id, status: v}).then(loadBiz)); row.appendChild(b); });
+      c.appendChild(row); box.appendChild(c);
+    });
+  }).catch(e => show('b_res', 'Could not load: ' + e.message, false));
+}
+$('b_show').addEventListener('change', loadBiz);
+$('b_go').addEventListener('click', () => {
+  if (!$('b_place').value.trim()) return show('b_res', 'Type a city and state first, for example: Austin, TX', false);
+  $('b_go').disabled = true; show('b_res', 'Searching the map and checking websites. This takes up to a minute…', true);
+  api('/api/biz/search', {place: $('b_place').value, category: $('b_cat').value})
+    .then(r => { show('b_res', r.total_on_map + ' found on the map in ' + r.place.split(',').slice(0, 2).join(',') + ': ' + r.no_website + ' with no website, ' + r.with_issues + ' with website problems (' + r.checked_sites + ' sites checked).', true); loadBiz(); })
+    .catch(e => show('b_res', 'Search failed: ' + e.message, false)).finally(() => { $('b_go').disabled = false; });
+});
+if (location.protocol.startsWith('http')) loadBiz();
 if (location.protocol.startsWith('http')) { loadLeads(); setInterval(() => { loadLeads(); api('/api/watcher').then(showStatus).catch(() => {}); }, 60000); }
 $('reply').addEventListener('click', () => {
   if (!current) return;

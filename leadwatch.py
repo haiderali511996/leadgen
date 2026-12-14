@@ -58,7 +58,30 @@ DEFAULT_CONFIG = {
     "marketing": ["seo", "digital marketing", "marketing", "social media", "google ads",
                   "facebook ads", "ppc", "lead generation", "email marketing",
                   "content marketing", "google business profile", "local seo"],
-    "feeds": []
+    "feeds": [],
+    "sources": []          # names from SOURCES below, switched on in the app's Lead watcher page
+}
+
+# Free public feeds the watcher can read without an account. "every" is the shortest gap, in
+# seconds, between two reads of the same source, so the sites are not asked more often than is polite.
+_REDDIT_ASK = ('"looking for a developer" OR "need a website" OR "need a developer" OR "recommend a web developer" '
+               'OR "hire a developer" OR "looking for an SEO" OR "need help with SEO" OR "looking for a marketing agency"')
+SOURCES = {
+    "reddit_hiring": {"label": "Reddit: [Hiring] posts (r/forhire, r/jobbit, r/freelance_forhire)", "every": 600, "feeds": [
+        {"name": "Reddit r/forhire", "url": "https://www.reddit.com/r/forhire/new/.rss?limit=50", "must_contain": ["[hiring]"]},
+        {"name": "Reddit r/jobbit", "url": "https://www.reddit.com/r/jobbit/new/.rss?limit=50", "must_contain": ["[hiring]"]},
+        {"name": "Reddit r/freelance_forhire", "url": "https://www.reddit.com/r/freelance_forhire/new/.rss?limit=50", "must_contain": ["[hiring]"]}]},
+    "reddit_owners": {"label": "Reddit: business owners asking for a developer or marketer", "every": 900, "feeds": [
+        {"name": "Reddit business owners", "url": "https://www.reddit.com/r/smallbusiness+Entrepreneur+startups+ecommerce+"
+         "shopify+Wordpress+SaaS/search.rss?restrict_sr=1&sort=new&limit=50&q=" + urllib.parse.quote(_REDDIT_ASK)}]},
+    "hn": {"label": "Hacker News: people seeking a freelancer", "every": 1800, "feeds": [
+        {"name": "Hacker News", "type": "hn", "query": "SEEKING FREELANCER"}]},
+    "wwr": {"label": "We Work Remotely: programming and marketing jobs", "every": 3600, "feeds": [
+        {"name": "We Work Remotely programming", "jobboard": True, "url": "https://weworkremotely.com/categories/remote-programming-jobs.rss"},
+        {"name": "We Work Remotely full-stack", "jobboard": True, "url": "https://weworkremotely.com/categories/remote-full-stack-programming-jobs.rss"},
+        {"name": "We Work Remotely marketing", "jobboard": True, "url": "https://weworkremotely.com/categories/remote-sales-and-marketing-jobs.rss"}]},
+    "remoteok": {"label": "Remote OK: remote developer and marketing jobs", "every": 3600, "feeds": [
+        {"name": "Remote OK", "jobboard": True, "type": "remoteok"}]},
 }
 
 ALERT_QUERIES = [
@@ -204,7 +227,32 @@ def parse_hn(data):
     return items
 
 
+def parse_remoteok(data):
+    items = []
+    for j in json.loads(data):
+        if not isinstance(j, dict) or not j.get("position"):
+            continue                                  # first entry is the site's legal notice
+        items.append({
+            "title": "%s: %s" % (j.get("company", ""), j.get("position", "")),
+            "text": clean("Location: %s. Tags: %s. %s" % (j.get("location") or "Remote", ", ".join(j.get("tags") or []),
+                                                          j.get("description", "")))[:1500],
+            "link": j.get("url") or "https://remoteok.com/remote-jobs/%s" % j.get("id"),
+            "key": "remoteok-%s" % j.get("id"), "published": j.get("date", "")})
+    return items
+
+
+def all_feeds(cfg):
+    """The user's own feeds plus the built-in sources they switched on."""
+    feeds = list(cfg.get("feeds") or [])
+    for key in cfg.get("sources") or []:
+        for f in SOURCES.get(key, {}).get("feeds", []):
+            feeds.append(dict(f, every=SOURCES[key]["every"]))
+    return feeds
+
+
 def get_items(feed):
+    if feed.get("type") == "remoteok":
+        return parse_remoteok(fetch("https://remoteok.com/api"))
     if feed.get("type") == "hn":
         url = ("https://hn.algolia.com/api/v1/search_by_date?tags=comment&hitsPerPage=40&query="
                + urllib.parse.quote('"%s"' % feed.get("query", "SEEKING FREELANCER")))
@@ -266,8 +314,10 @@ def score(item, cfg):
         n += 1; reasons.append("marketing: " + ", ".join(mkt[:3]))
     if phones:
         n += 1; reasons.append("phone in post")
-    kind = post_kind(raw)
-    if kind == "buyer":
+    kind = "job" if item.get("jobboard") else post_kind(raw)
+    if kind == "job":
+        n += 1; reasons.append("job listing")
+    elif kind == "buyer":
         n += 2; reasons.append("is asking for help")
     elif kind == "unclear" and has(HIRING):
         n += 1; reasons.append("may be asking for help")
@@ -300,7 +350,7 @@ def rescore_stored(leads, cfg):
     """Apply the current rules to leads already saved, so rule fixes clean up the list."""
     kept = []
     for lead in leads:
-        it = {"title": lead["title"], "text": lead["text"]}
+        it = {"title": lead["title"], "text": lead["text"], "jobboard": bool(lead.get("jobboard"))}
         n, reasons, skills, emails, phones, mkt, loc = score(it, cfg)
         if loc == "seller" or (cfg.get("us_only") and loc == "foreign"):
             continue
@@ -422,7 +472,10 @@ def draft(item, skills, mkt, cfg):
         what = needs[0][2]
     whose = (" for your " + p["business"]) if p["business"] else ""
     where = (" in " + p["place"]) if p["place"] else ""
-    lines = ["Hi, I saw your post asking for help with %s%s%s." % (what, whose, where), ""]
+    role = re.sub(r"\s+", " ", item["title"]).strip()[:90]
+    lines = (["Hi, I saw your opening \"%s\" and I'd like to be considered, as a contractor if that suits you." % role, ""]
+             if item.get("jobboard") else
+             ["Hi, I saw your post asking for help with %s%s%s." % (what, whose, where), ""])
     if needs:
         lines += [needs[0][3], ""]
         if len(needs) == 2:
@@ -455,6 +508,9 @@ def draft(item, skills, mkt, cfg):
 
 def reply_draft(item, cfg):
     """Short public comment to post under the post itself when it gives no phone or email."""
+    if item.get("jobboard"):
+        return ("Job listings are answered on the listing itself. Open the post, press Apply, and paste the full "
+                "message from \"Open full message in the form\".")
     p = read_post(item)
     needs = p["needs"]
     what = " and ".join(dict.fromkeys(n[2] for n in needs)) if needs else "this"
@@ -485,8 +541,14 @@ def check_feeds(cfg, mailcfg, state):
     known = {l["id"] for l in leads}
     baselined = set(state.setdefault("baselined", []))
     fresh, alerts, report = [], 0, []
-    for feed in cfg["feeds"]:
+    last = state.setdefault("last_fetch", {})
+    for feed in all_feeds(cfg):
         name = feed.get("name") or feed.get("url") or "feed"
+        if feed.get("every") and time.time() - last.get(name, 0) < feed["every"] - 30:
+            prev = next((f for f in (state.get("last_run") or {}).get("feeds", []) if f.get("name") == name), None)
+            report.append(dict(prev or {"name": name, "posts": 0, "new": 0}, waiting=True))
+            continue
+        last[name] = int(time.time())
         try:
             items = get_items(feed)
         except Exception as e:
@@ -502,6 +564,7 @@ def check_feeds(cfg, mailcfg, state):
             blob = (it["title"] + " " + it["text"]).lower()
             if feed.get("must_contain") and not any(w.lower() in blob for w in feed["must_contain"]):
                 continue
+            it["jobboard"] = bool(feed.get("jobboard"))
             n, reasons, skills, emails, phones, mkt, loc = score(it, cfg)
             if loc == "seller" or (cfg.get("us_only") and loc == "foreign"):
                 skipped += 1
@@ -512,7 +575,8 @@ def check_feeds(cfg, mailcfg, state):
                     "link": it["link"], "published": it["published"], "found": int(time.time()),
                     "score": n, "reasons": reasons, "emails": emails[:3],
                     "phones": phones[:3], "location": loc,
-                    "draft": draft(it, skills, mkt, cfg), "reply": reply_draft(it, cfg), "alert": can_alert}
+                    "draft": draft(it, skills, mkt, cfg), "reply": reply_draft(it, cfg), "alert": can_alert,
+                    "jobboard": it["jobboard"]}
             known.add(lid); fresh.append(lead); added += 1
         print("  %s: %d posts in feed, %d new" % (name, len(items), added))
         report.append({"name": name, "posts": len(items), "new": added})
@@ -563,8 +627,8 @@ def check_replies(mailcfg, state, app_url):
 def run_once():
     cfg, mailcfg = load_config(), mailapp.load_cfg()
     state = read_json(STATE_PATH, {})
-    print(time.strftime("%Y-%m-%d %H:%M:%S"), "checking %d feeds" % len(cfg["feeds"]))
-    if not cfg["feeds"]:
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), "checking %d feeds" % len(all_feeds(cfg)))
+    if not all_feeds(cfg):
         print("  No feeds yet. Create Google Alerts (google.com/alerts, Region: United States,\n"
               "  How often: As-it-happens, Deliver to: RSS feed) for searches like these, then\n"
               "  add each feed URL to \"feeds\" in leadwatch.json:")
